@@ -1,0 +1,157 @@
+package com.thequiet.world;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.world.World;
+import net.minecraft.world.storage.MapStorage;
+import net.minecraft.world.storage.WorldSavedData;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** Everything the mod remembers about a world, saved with the world. */
+public class QuietData extends WorldSavedData {
+    public static final String NAME = "thequiet";
+
+    public static class TunnelRec {
+        public final int stateId;
+        public final UUID owner;
+
+        public TunnelRec(int stateId, UUID owner) {
+            this.stateId = stateId;
+            this.owner = owner;
+        }
+    }
+
+    public static class TorchRec {
+        public final int dim;
+        public final long pos;
+        public final long placedAt;
+
+        public TorchRec(int dim, long pos, long placedAt) {
+            this.dim = dim;
+            this.pos = pos;
+            this.placedAt = placedAt;
+        }
+    }
+
+    /** Overworld tunnel holes, keyed by BlockPos.toLong(). */
+    public final Map<Long, TunnelRec> tunnels = new HashMap<>();
+    public final List<TorchRec> torches = new ArrayList<>();
+
+    public boolean entitySpawned;
+    public UUID entityId;
+
+    public boolean nightActive;
+    public boolean nightDone;
+    public long nightTime;
+
+    public boolean mazeBuilt;
+    public boolean hallwayBuilt;
+    public boolean leverPulled;
+    public int nextCage;
+
+    /** Maze passages the shifting walls have closed (edge ids from MazeLayout). */
+    public final Set<Integer> closedEdges = new HashSet<>();
+    /** Maze rooms whose lights went out for good after a blackout. */
+    public final Set<Integer> lostRooms = new HashSet<>();
+
+    public QuietData() {
+        super(NAME);
+    }
+
+    public QuietData(String name) {
+        super(name);
+    }
+
+    public static QuietData get(World overworld) {
+        MapStorage storage = overworld.getMapStorage();
+        QuietData data = (QuietData) storage.getOrLoadData(QuietData.class, NAME);
+        if (data == null) {
+            data = new QuietData();
+            storage.setData(NAME, data);
+        }
+        return data;
+    }
+
+    @Override
+    public void readFromNBT(NBTTagCompound nbt) {
+        tunnels.clear();
+        NBTTagList t = nbt.getTagList("tunnels", 10);
+        for (int i = 0; i < t.tagCount(); i++) {
+            NBTTagCompound c = t.getCompoundTagAt(i);
+            tunnels.put(c.getLong("p"), new TunnelRec(c.getInteger("s"), c.getUniqueId("o")));
+        }
+        torches.clear();
+        NBTTagList l = nbt.getTagList("torches", 10);
+        for (int i = 0; i < l.tagCount(); i++) {
+            NBTTagCompound c = l.getCompoundTagAt(i);
+            torches.add(new TorchRec(c.getInteger("d"), c.getLong("p"), c.getLong("t")));
+        }
+        entitySpawned = nbt.getBoolean("entitySpawned");
+        entityId = nbt.hasUniqueId("entityId") ? nbt.getUniqueId("entityId") : null;
+        nightActive = nbt.getBoolean("nightActive");
+        nightDone = nbt.getBoolean("nightDone");
+        nightTime = nbt.getLong("nightTime");
+        mazeBuilt = nbt.getBoolean("mazeBuilt");
+        hallwayBuilt = nbt.getBoolean("hallwayBuilt");
+        leverPulled = nbt.getBoolean("leverPulled");
+        nextCage = nbt.getInteger("nextCage");
+        closedEdges.clear();
+        for (int e : nbt.getIntArray("closedEdges")) closedEdges.add(e);
+        lostRooms.clear();
+        for (int r : nbt.getIntArray("lostRooms")) lostRooms.add(r);
+    }
+
+    @Override
+    public NBTTagCompound writeToNBT(NBTTagCompound nbt) {
+        NBTTagList t = new NBTTagList();
+        for (Map.Entry<Long, TunnelRec> e : tunnels.entrySet()) {
+            NBTTagCompound c = new NBTTagCompound();
+            c.setLong("p", e.getKey());
+            c.setInteger("s", e.getValue().stateId);
+            c.setUniqueId("o", e.getValue().owner);
+            t.appendTag(c);
+        }
+        nbt.setTag("tunnels", t);
+        NBTTagList l = new NBTTagList();
+        for (TorchRec r : torches) {
+            NBTTagCompound c = new NBTTagCompound();
+            c.setInteger("d", r.dim);
+            c.setLong("p", r.pos);
+            c.setLong("t", r.placedAt);
+            l.appendTag(c);
+        }
+        nbt.setTag("torches", l);
+        nbt.setBoolean("entitySpawned", entitySpawned);
+        if (entityId != null) {
+            nbt.setUniqueId("entityId", entityId);
+        }
+        nbt.setBoolean("nightActive", nightActive);
+        nbt.setBoolean("nightDone", nightDone);
+        nbt.setLong("nightTime", nightTime);
+        nbt.setBoolean("mazeBuilt", mazeBuilt);
+        nbt.setBoolean("hallwayBuilt", hallwayBuilt);
+        nbt.setBoolean("leverPulled", leverPulled);
+        nbt.setInteger("nextCage", nextCage);
+        nbt.setIntArray("closedEdges", toArray(closedEdges));
+        nbt.setIntArray("lostRooms", toArray(lostRooms));
+        return nbt;
+    }
+
+    private static int[] toArray(Set<Integer> set) {
+        int[] a = new int[set.size()];
+        int k = 0;
+        for (int v : set) a[k++] = v;
+        return a;
+    }
+
+    public static int day(World overworld) {
+        return (int) (overworld.getWorldTime() / 24000L) + 1;
+    }
+}

@@ -1,0 +1,15 @@
+[
+  {
+    "modid": "thequiet",
+    "name": "The Quiet",
+    "description": "",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "url": "",
+    "authorList": [],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]

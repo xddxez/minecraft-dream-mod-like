@@ -1,0 +1,31 @@
+package com.thequiet;
+
+import com.thequiet.logic.MazeRuntime;
+import com.thequiet.net.HudMessage;
+import com.thequiet.world.ModDimension;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
+import net.minecraftforge.fml.common.network.NetworkRegistry;
+import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
+import net.minecraftforge.fml.relauncher.Side;
+
+@Mod(modid = TheQuiet.MODID, name = TheQuiet.NAME, version = TheQuiet.VERSION, acceptedMinecraftVersions = "[1.12.2]")
+public class TheQuiet {
+    public static final String MODID = "thequiet";
+    public static final String NAME = "The Quiet";
+    public static final String VERSION = "2.0.0";
+
+    public static final SimpleNetworkWrapper NET = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        ModDimension.register();
+        NET.registerMessage(HudMessage.Handler.class, HudMessage.class, 0, Side.CLIENT);
+    }
+
+    @Mod.EventHandler
+    public void serverStopped(FMLServerStoppedEvent event) {
+        MazeRuntime.reset();
+    }
+}

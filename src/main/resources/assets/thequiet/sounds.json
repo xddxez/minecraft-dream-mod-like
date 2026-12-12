@@ -1,0 +1,12 @@
+{
+  "watching": {
+    "category": "hostile",
+    "subtitle": "thequiet.subtitle.watching",
+    "sounds": [ { "name": "thequiet:silence", "stream": false } ]
+  },
+  "screaming": {
+    "category": "hostile",
+    "subtitle": "thequiet.subtitle.screaming",
+    "sounds": [ { "name": "thequiet:silence", "stream": false } ]
+  }
+}
