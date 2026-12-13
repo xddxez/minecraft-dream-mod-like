@@ -106,7 +106,9 @@ public final class QuietEvents {
     @SubscribeEvent
     public static void onPlace(BlockEvent.PlaceEvent event) {
         if (event.getWorld().isRemote) return;
-        TunnelManager.onPlace(event.getWorld(), event.getPos());
+        if (event.getPlacedBlock().getBlock() != Blocks.TORCH) {
+            TunnelManager.onPlace(event.getWorld(), event.getPos()); // a torch in a tunnel still lets it refill
+        }
         if (event.getPlayer() != null) {
             AiDirector.recordPlace(event.getPlayer(), event.getPos(), event.getWorld().getTotalWorldTime());
         }
