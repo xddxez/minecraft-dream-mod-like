@@ -2,6 +2,7 @@ package com.thequiet.logic;
 
 import com.thequiet.QuietConfig;
 import com.thequiet.TheQuiet;
+import com.thequiet.ai.AiDirector;
 import com.thequiet.entity.EntityHidden;
 import com.thequiet.entity.EntityStar;
 import com.thequiet.init.ModItems;
@@ -38,6 +39,7 @@ import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
 import net.minecraftforge.event.world.BlockEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.Event;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -64,6 +66,8 @@ public final class QuietEvents {
         NightManager.tick(ow, data, day);
         EntityManager.tick(ow, data, day);
         Afterlife.tick(ow, data);
+        AiDirector.tick(ow, data, day);
+        TunnelManager.clearNoDrops();
 
         WorldServer maze = DimensionManager.getWorld(ModDimension.id());
         if (maze != null) {
@@ -83,7 +87,18 @@ public final class QuietEvents {
     public static void onBreak(BlockEvent.BreakEvent event) {
         World w = event.getWorld();
         if (w.isRemote || !(w instanceof WorldServer) || event.getPlayer() == null) return;
-        TunnelManager.onBreak((WorldServer) w, event.getPlayer(), event.getPos(), event.getState());
+        if (TunnelManager.onBreak((WorldServer) w, event.getPlayer(), event.getPos(), event.getState())) {
+            event.setExpToDrop(0); // a block the caves put back: nothing to farm
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onHarvest(BlockEvent.HarvestDropsEvent event) {
+        if (event.getWorld().isRemote) return;
+        if (TunnelManager.takeNoDrops(event.getPos())) {
+            event.getDrops().clear();
+            event.setDropChance(0F);
+        }
     }
 
     // ---------- 6: torches ----------
@@ -91,6 +106,10 @@ public final class QuietEvents {
     @SubscribeEvent
     public static void onPlace(BlockEvent.PlaceEvent event) {
         if (event.getWorld().isRemote) return;
+        TunnelManager.onPlace(event.getWorld(), event.getPos());
+        if (event.getPlayer() != null) {
+            AiDirector.recordPlace(event.getPlayer(), event.getPos(), event.getWorld().getTotalWorldTime());
+        }
         if (event.getPlacedBlock().getBlock() == Blocks.TORCH) {
             TorchManager.onPlace(event.getWorld(), event.getPos());
         }
@@ -201,6 +220,7 @@ public final class QuietEvents {
         if (PlayerData.get(p).getBoolean("caged")) {
             Scheduler.later(5, () -> PlayerFlow.cage(p));
         }
+        AiDirector.onLogin(p);
     }
 
     // ---------- the lever ----------
@@ -238,7 +258,15 @@ public final class QuietEvents {
     @SubscribeEvent
     public static void onChat(ServerChatEvent event) {
         String msg = event.getMessage() == null ? "" : event.getMessage().trim();
-        if (!msg.equals("!skip") && !msg.equalsIgnoreCase("!c")) return;
+        if (msg.equalsIgnoreCase("!api")) {
+            event.setCanceled(true);
+            AiDirector.apiTest(event.getPlayer());
+            return;
+        }
+        if (!msg.equals("!skip") && !msg.equalsIgnoreCase("!c")) {
+            AiDirector.recordChat(event.getPlayer(), msg, event.getPlayer().world.getTotalWorldTime());
+            return;
+        }
         event.setCanceled(true); // nobody sees it, not even you
         EntityPlayerMP p = event.getPlayer();
         NBTTagCompound d = PlayerData.get(p);

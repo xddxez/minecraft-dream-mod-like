@@ -3,7 +3,7 @@ plugins {
     id 'com.gtnewhorizons.retrofuturagradle' version '1.4.9'
 }
 
-version = '2.2.0'
+version = '2.3.0'
 group = 'com.thequiet'
 
 java {

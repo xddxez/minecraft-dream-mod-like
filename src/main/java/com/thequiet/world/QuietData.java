@@ -9,6 +9,8 @@ import net.minecraft.world.storage.WorldSavedData;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +42,27 @@ public class QuietData extends WorldSavedData {
         }
     }
 
-    /** Overworld tunnel holes, keyed by BlockPos.toLong(). */
-    public final Map<Long, TunnelRec> tunnels = new HashMap<>();
+    /** Most tunnel holes and refilled blocks remembered; the oldest are forgotten first. */
+    public static final int MAX_TUNNELS = 20000;
+
+    /** Overworld tunnel holes, keyed by BlockPos.toLong(), oldest first. */
+    public final Map<Long, TunnelRec> tunnels = new LinkedHashMap<Long, TunnelRec>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, TunnelRec> eldest) {
+            return size() > MAX_TUNNELS;
+        }
+    };
+    /** Blocks the caves put back (or the AI placed). Breaking one gives nothing, so they can't be farmed. */
+    public final Set<Long> refilled = new LinkedHashSet<>();
+
+    public void addRefilled(long pos) {
+        refilled.add(pos);
+        if (refilled.size() > MAX_TUNNELS) {
+            java.util.Iterator<Long> it = refilled.iterator();
+            it.next();
+            it.remove();
+        }
+    }
     public final List<TorchRec> torches = new ArrayList<>();
 
     public boolean entitySpawned;
@@ -97,6 +118,11 @@ public class QuietData extends WorldSavedData {
             NBTTagCompound c = t.getCompoundTagAt(i);
             tunnels.put(c.getLong("p"), new TunnelRec(c.getInteger("s"), c.getUniqueId("o")));
         }
+        refilled.clear();
+        int[] rf = nbt.getIntArray("refilled");
+        for (int i = 0; i + 1 < rf.length; i += 2) {
+            refilled.add(((long) rf[i] << 32) | (rf[i + 1] & 0xFFFFFFFFL));
+        }
         torches.clear();
         NBTTagList l = nbt.getTagList("torches", 10);
         for (int i = 0; i < l.tagCount(); i++) {
@@ -137,6 +163,13 @@ public class QuietData extends WorldSavedData {
             t.appendTag(c);
         }
         nbt.setTag("tunnels", t);
+        int[] rf = new int[refilled.size() * 2];
+        int k = 0;
+        for (long r : refilled) {
+            rf[k++] = (int) (r >> 32);
+            rf[k++] = (int) r;
+        }
+        nbt.setIntArray("refilled", rf);
         NBTTagList l = new NBTTagList();
         for (TorchRec r : torches) {
             NBTTagCompound c = new NBTTagCompound();

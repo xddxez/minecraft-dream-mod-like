@@ -32,4 +32,25 @@ public class QuietConfig {
 
     @Config.Comment("How fast \"*\" runs during his 10-second bursts (an angry enderman is 0.45).")
     public static double starBoostSpeed = 0.45;
+
+    @Config.Comment({"Your DeepSeek API key. Leave empty to play without the AI.",
+            "When a key is set, DeepSeek runs the caves instead of the built-in refill.",
+            "It stays in this server config file and is never sent to players."})
+    public static String deepseekApiKey = "";
+
+    @Config.Comment("DeepSeek model name (see DeepSeek's API docs).")
+    public static String deepseekModel = "deepseek-flash";
+
+    @Config.Comment("DeepSeek chat completions address.")
+    public static String deepseekUrl = "https://api.deepseek.com/chat/completions";
+
+    @Config.Comment("Seconds between AI reports for each player. Lower costs more.")
+    @Config.RangeInt(min = 10, max = 3600)
+    public static int aiSecondsPerPlayer = 45;
+
+    @Config.Comment("First day the AI starts acting (the caves start on day 2).")
+    public static int aiStartDay = 2;
+
+    @Config.Comment("Tell each player when they join that the AI is on and what is sent to DeepSeek.")
+    public static boolean aiJoinNotice = true;
 }

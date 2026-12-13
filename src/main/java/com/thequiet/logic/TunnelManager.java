@@ -1,6 +1,7 @@
 package com.thequiet.logic;
 
 import com.thequiet.QuietConfig;
+import com.thequiet.ai.AiDirector;
 import com.thequiet.util.PlayerData;
 import com.thequiet.util.Visibility;
 import com.thequiet.world.QuietData;
@@ -15,7 +16,9 @@ import net.minecraft.network.play.server.SPacketSoundEffect;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.DimensionManager;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -32,11 +35,50 @@ public final class TunnelManager {
     /** Blocks that were refilled recently, per player, used to detect retracing toward the exit. */
     private static final Map<UUID, Deque<BlockPos>> RECENT = new HashMap<>();
     private static final int BUDGET = 48;
+    /** Refilled blocks broken this tick: their drops are thrown away (see onDrops). */
+    private static final java.util.Set<Long> NO_DROPS = new java.util.HashSet<>();
 
     private TunnelManager() {}
 
-    public static void onBreak(WorldServer world, EntityPlayer player, BlockPos pos, IBlockState state) {
-        if (world.provider.getDimension() != 0 || player.isSpectator()) return;
+    /**
+     * Returns true if the block was one the caves put back: it then gives no items and no XP,
+     * so mining the same ore over and over gets you nothing.
+     */
+    public static boolean onBreak(WorldServer world, EntityPlayer player, BlockPos pos, IBlockState state) {
+        if (world.provider.getDimension() != 0) return false;
+        QuietData data0 = QuietData.get(world);
+        boolean wasRefilled = data0.refilled.remove(pos.toLong());
+        if (wasRefilled) {
+            data0.markDirty();
+            NO_DROPS.add(pos.toLong());
+        }
+        record(world, player, pos, state);
+        return wasRefilled;
+    }
+
+    /** Called from the drops event: true if this block's drops should vanish. */
+    public static boolean takeNoDrops(BlockPos pos) {
+        return NO_DROPS.remove(pos.toLong());
+    }
+
+    /** Clears leftovers once a tick, in case a block broke without a drops event. */
+    public static void clearNoDrops() {
+        NO_DROPS.clear();
+    }
+
+    /** A player put a block here: it is theirs now, not a refilled one. */
+    public static void onPlace(World world, BlockPos pos) {
+        if (world.provider.getDimension() != 0) return;
+        World ow = DimensionManager.getWorld(0);
+        if (ow == null) return;
+        QuietData data = QuietData.get(ow);
+        boolean a = data.refilled.remove(pos.toLong());
+        boolean b = data.tunnels.remove(pos.toLong()) != null;
+        if (a || b) data.markDirty();
+    }
+
+    private static void record(WorldServer world, EntityPlayer player, BlockPos pos, IBlockState state) {
+        if (player.isSpectator()) return;
         if (QuietData.day(world) < 2 || pos.getY() > QuietConfig.caveLevel) return;
         if (!state.isFullCube() || !state.getMaterial().isSolid() || state.getBlock().hasTileEntity(state)) return;
         QuietData data = QuietData.get(world);
@@ -55,6 +97,7 @@ public final class TunnelManager {
 
     public static void tick(WorldServer world, QuietData data, int day) {
         if (day < 2) return;
+        if (AiDirector.enabled()) return; // DeepSeek runs the caves instead
         long time = world.getTotalWorldTime();
 
         Map<UUID, BlockPos> anchors = new HashMap<>();
@@ -141,6 +184,7 @@ public final class TunnelManager {
             // Instantly put back what was there.
             world.setBlockState(pos, Block.getStateById(rec.stateId), 3);
             data.tunnels.remove(c[0]);
+            data.addRefilled(c[0]);
             changed = true;
             Deque<BlockPos> recent = RECENT.computeIfAbsent(rec.owner, k -> new ArrayDeque<>());
             recent.addFirst(pos);
