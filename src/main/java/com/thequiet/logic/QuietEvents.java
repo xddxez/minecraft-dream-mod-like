@@ -6,6 +6,7 @@ import com.thequiet.ai.ActionLog;
 import com.thequiet.ai.AiCheck;
 import com.thequiet.ai.AiDirector;
 import com.thequiet.ai.AiTalk;
+import com.thequiet.ai.HideAndSeek;
 import com.thequiet.ai.SignReplies;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import com.thequiet.entity.EntityHidden;
@@ -74,6 +75,7 @@ public final class QuietEvents {
         AiDirector.tick(ow, data, day);
         ActionLog.tick(ow.getMinecraftServer(), ow.getTotalWorldTime());
         SignReplies.tick(ow, data);
+        HideAndSeek.tick(ow);
         TunnelManager.clearNoDrops();
 
         WorldServer maze = DimensionManager.getWorld(ModDimension.id());

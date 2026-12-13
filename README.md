@@ -102,9 +102,22 @@ If DeepSeek refuses the pictures, that report is sent again as text and pictures
 With `aiImages=false`, or while pictures are paused, a small text map goes in the report instead.
 A player can refuse screen pictures in their own game with `sendScreenPictures=false`.
 
-**Signs.** When a player writes on a sign in the overworld, the text is saved and DeepSeek writes an
-answer of 1 to 25 characters. The mod puts it on the sign only when no player is looking at it, or every
-player is more than 32 blocks away; if someone is looking, it waits. Answers that mention AI are thrown away.
+**Signs.** When a player writes on a sign in the overworld, the text is saved. From day 2 (`aiStartDay`)
+DeepSeek writes an answer of up to 40 characters (`signReplyMaxChars`); signs written on day 1 get their
+answer once day 2 comes. A question is always answered first, and DeepSeek sees that player's earlier signs
+and its answers, so it keeps a conversation going. Signs use `deepseekSignModel` (default `deepseek-v4-pro`,
+a smarter model; if DeepSeek does not take that name, `deepseekModel` is used). The mod puts the answer on
+the sign only when no player is looking at it, or every player is more than 32 blocks away; if someone is
+looking, it waits. Answers that mention AI are thrown away.
+
+**Hide and seek.** Now and then (`signGameChance`, 20%, at most once every 10 minutes per player) a sign that
+is not a question gets "want to play a game?" instead of an answer. If that player's next sign says no, the
+conversation just carries on. If it says yes, the sign answers "here i come", a yellow " joined the game"
+line appears with no name, and a one-minute timer (`hideSeekSeconds`) shows at the top of every overworld
+player's screen. A tall black being with red eyes searches the caves near you, flying through stone, and
+gets closer the longer it looks. One touch kills, in any game mode. In creative or spectator it flies
+straight at you, faster than you can fly. It cannot be hurt or killed. When the minute is up (or nobody is
+left) it leaves the game.
 
 **Action log.** While a key is set, every hotbar switch, chat message, death, hit and kill is written with
 the time to `thequiet-actions.log` in the world folder (it starts a new file past 10 MB), and the latest
@@ -179,10 +192,19 @@ Needs JDK 17+ and an internet connection (it downloads Gradle 8.10, Java 8 and M
 - Windows: `gradlew.bat build`
 - Mac/Linux: `./gradlew build`
 
-The jar appears in `build/libs/thequiet-2.4.2.jar`.
+The jar appears in `build/libs/thequiet-2.5.0.jar`.
 
 On GitHub, the included workflow (`.github/workflows/build.yml`) builds the jar on every push.
 Open the Actions tab, pick the latest run and download `thequiet-jar`.
+
+## Changes in 2.5.0
+- Fixed: pulling the maze lever turned the screen grey. The white exit outline switched the game's fog on
+  after drawing, so everything drawn after it (hand, HUD) came out in fog colour. It now puts every
+  drawing setting back exactly as it found it.
+- Signs answer questions first, remember the conversation, use a smarter model (`deepseekSignModel`),
+  can be up to 40 characters, and only start answering on day 2.
+- Hide and seek: the occasional "want to play a game?" on a sign; yes starts a one-minute hunt.
+- New settings: `deepseekSignModel`, `signReplyMaxChars`, `signGameChance`, `hideSeekSeconds`.
 
 ## Changes in 2.4.2
 - `!talk` now gets a normal, out-of-character answer, marked [DeepSeek].

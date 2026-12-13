@@ -54,6 +54,8 @@ public class QuietData extends WorldSavedData {
         public boolean asked;
         public boolean replied;
         public int tries;
+        /** 0 a normal answer, 1 the reply asks "want to play a game?", 2 the reply is "here i come" and starts the game. */
+        public int game;
 
         NBTTagCompound save() {
             NBTTagCompound c = new NBTTagCompound();
@@ -65,6 +67,7 @@ public class QuietData extends WorldSavedData {
             if (reply != null) c.setString("r", reply);
             c.setBoolean("done", replied);
             c.setInteger("tries", tries);
+            if (game != 0) c.setInteger("g", game);
             return c;
         }
 
@@ -78,6 +81,7 @@ public class QuietData extends WorldSavedData {
             r.reply = c.hasKey("r") ? c.getString("r") : null;
             r.replied = c.getBoolean("done");
             r.tries = c.getInteger("tries");
+            r.game = c.getInteger("g");
             r.asked = r.reply != null || r.replied; // an unanswered question is asked again after a restart
             return r;
         }

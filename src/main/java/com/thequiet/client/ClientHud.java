@@ -21,6 +21,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
+import org.lwjgl.opengl.GL11;
 
 /**
  * Everything drawn on your screen in the planks: the 5:00 timer, the 30-second escape timer,
@@ -65,7 +66,8 @@ public final class ClientHud {
     public static void onOverlay(RenderGameOverlayEvent.Post event) {
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) return;
         Minecraft mc = Minecraft.getMinecraft();
-        if (!inPlanks(mc) || mc.player == null || !fresh()) return;
+        if (mc.player == null || !fresh()) return;
+        if (!inPlanks(mc) && mode != HudMessage.GAME_TIMER) return;
         ScaledResolution res = event.getResolution();
         FontRenderer font = mc.fontRenderer;
         int w = res.getScaledWidth(), h = res.getScaledHeight();
@@ -78,6 +80,9 @@ public final class ClientHud {
         } else if (mode == HudMessage.ESCAPE_TIMER) {
             top = String.format("%d:%02d", value / 60, value % 60);
             color = value <= 10 ? RED : WHITE;
+        } else if (mode == HudMessage.GAME_TIMER) {
+            top = String.format("%d:%02d", value / 60, value % 60);
+            color = RED;
         } else if (mode == HudMessage.TRACKER) {
             top = "im " + value + " blocks away from you";
             color = RED;
@@ -111,6 +116,13 @@ public final class ClientHud {
         AxisAlignedBB box = new AxisAlignedBB(d.getX(), d.getY(), d.getZ(), d.getX() + 1, d.getY() + 2, d.getZ() + 1)
                 .grow(0.05).offset(-vx, -vy, -vz);
 
+        // Put every setting back exactly as it was. Before 2.5.0 this turned fog ON afterwards (it is off at this
+        // point of the frame), so the hand, the HUD and the vignette drew in fog colour: a grey screen after the lever.
+        boolean fog = GL11.glIsEnabled(GL11.GL_FOG);
+        boolean lighting = GL11.glIsEnabled(GL11.GL_LIGHTING);
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean texture = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
         GlStateManager.pushMatrix();
         GlStateManager.disableDepth();
         GlStateManager.disableTexture2D();
@@ -123,10 +135,14 @@ public final class ClientHud {
         GlStateManager.glLineWidth(4.0F);
         RenderGlobal.drawSelectionBoundingBox(box, 1F, 1F, 1F, 1F);
         GlStateManager.glLineWidth(1.0F);
-        GlStateManager.disableBlend();
-        GlStateManager.enableFog();
-        GlStateManager.enableTexture2D();
-        GlStateManager.enableDepth();
+        GlStateManager.tryBlendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
+                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE,
+                GlStateManager.DestFactor.ZERO);
+        if (!blend) GlStateManager.disableBlend();
+        if (fog) GlStateManager.enableFog();
+        if (lighting) GlStateManager.enableLighting();
+        if (texture) GlStateManager.enableTexture2D();
+        if (depth) GlStateManager.enableDepth();
         GlStateManager.popMatrix();
     }
 

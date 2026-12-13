@@ -15,6 +15,8 @@ public final class QuietDamage {
     public static final String HIDDEN = "thequiet.nothing";
     /** Damage type used inside the plank dimension. */
     public static final String STAR = "thequiet.star";
+    /** Damage type used by the hide and seek being (not HIDDEN, so it never sends anyone to the maze). */
+    public static final String SEEKER = "thequiet.seeker";
 
     private QuietDamage() {}
 
@@ -48,6 +50,34 @@ public final class QuietDamage {
                 return new TextComponentString("");
             }
         };
+    }
+
+    public static DamageSource seeker(Entity attacker) {
+        return new EntityDamageSource(SEEKER, attacker) {
+            {
+                setDamageBypassesArmor();
+                setDamageAllowedInCreativeMode();
+                setDamageIsAbsolute();
+            }
+
+            @Override
+            public ITextComponent getDeathMessage(EntityLivingBase victim) {
+                return new TextComponentString("");
+            }
+        };
+    }
+
+    /** One hit, in any game mode, creative and spectator included. */
+    public static void killBySeeker(Entity seeker, EntityLivingBase target) {
+        final DamageSource src = seeker(seeker);
+        silently(target.world, () -> {
+            target.attackEntityFrom(src, 1.0E6F);
+            if (!target.isDead && target.getHealth() > 0) {
+                // spectators, or just respawned: the hit did not land, so end it directly
+                target.setHealth(0.0F);
+                target.onDeath(src);
+            }
+        });
     }
 
     /** Runs the attack with death messages switched off so chat shows nothing. */

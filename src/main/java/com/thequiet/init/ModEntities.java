@@ -2,6 +2,7 @@ package com.thequiet.init;
 
 import com.thequiet.TheQuiet;
 import com.thequiet.entity.EntityHidden;
+import com.thequiet.entity.EntitySeeker;
 import com.thequiet.entity.EntityStar;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.event.RegistryEvent;
@@ -22,7 +23,10 @@ public final class ModEntities {
                         .name(TheQuiet.MODID + ".entity").tracker(128, 2, true).build(),
                 EntityEntryBuilder.create().entity(EntityStar.class)
                         .id(new ResourceLocation(TheQuiet.MODID, "star"), 1)
-                        .name(TheQuiet.MODID + ".star").tracker(96, 1, true).build()
+                        .name(TheQuiet.MODID + ".star").tracker(96, 1, true).build(),
+                EntityEntryBuilder.create().entity(EntitySeeker.class)
+                        .id(new ResourceLocation(TheQuiet.MODID, "seeker"), 2)
+                        .name(TheQuiet.MODID + ".seeker").tracker(160, 1, true).build()
         );
     }
 }

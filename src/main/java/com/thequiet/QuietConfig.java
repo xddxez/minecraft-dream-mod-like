@@ -62,6 +62,24 @@ public class QuietConfig {
             "deepseek-flash takes images. Leave empty to use deepseekModel."})
     public static String deepseekVisionModel = "deepseek-flash";
 
+    @Config.Comment({"DeepSeek model used to answer signs. A smarter model answers questions better;",
+            "signs are few, so the cost stays low. If DeepSeek does not take this name, deepseekModel is used.",
+            "Leave empty to use deepseekModel."})
+    public static String deepseekSignModel = "deepseek-v4-pro";
+
+    @Config.Comment("Longest answer written on a sign (a sign holds about 60 characters on 4 lines).")
+    @Config.RangeInt(min = 10, max = 60)
+    public static int signReplyMaxChars = 40;
+
+    @Config.Comment({"Chance (0 to 1) that a sign that is not a question gets \"want to play a game?\" instead of an answer.",
+            "Each player is asked at most once every 10 minutes. 0 turns the game off."})
+    @Config.RangeDouble(min = 0, max = 1)
+    public static double signGameChance = 0.2;
+
+    @Config.Comment("How long hide and seek lasts, in seconds.")
+    @Config.RangeInt(min = 20, max = 600)
+    public static int hideSeekSeconds = 60;
+
     @Config.Comment("Ask the player's game for a picture of their screen every this many reports (0 = never).")
     @Config.RangeInt(min = 0, max = 100)
     public static int aiScreenPictureEvery = 4;

@@ -75,6 +75,7 @@ public final class AiDirector {
         ActionLog.reset();
         AiCheck.reset();
         AiTalk.reset();
+        HideAndSeek.reset();
     }
 
     // ---------- what the players do ----------

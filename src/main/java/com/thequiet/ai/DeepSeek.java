@@ -109,6 +109,31 @@ public final class DeepSeek {
         });
     }
 
+    /**
+     * Text only, with another model (the sign model). If DeepSeek does not accept that model name,
+     * it is asked again with deepseekModel.
+     */
+    public static void askWithModel(String model, String system, String user, Consumer<Result> onServerThread) {
+        final String textModel = QuietConfig.deepseekModel.trim();
+        final String first = model == null ? "" : model.trim();
+        if (first.isEmpty() || first.equals(textModel) || !hasKey()) {
+            ask(system, user, onServerThread);
+            return;
+        }
+        final MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        final String key = QuietConfig.deepseekApiKey.trim();
+        final String url = QuietConfig.deepseekUrl.trim();
+        POOL.submit(() -> {
+            Result r = call(url, key, first, system, user, Collections.<String>emptyList());
+            if (!r.ok && (r.status == 400 || r.status == 404 || r.status == 422)) {
+                AiActions.LOG.warn("DeepSeek did not take the model \"{}\" ({}); using {}", first, r.error, textModel);
+                r = call(url, key, textModel, system, user, Collections.<String>emptyList());
+            }
+            final Result fin = r;
+            if (server != null) server.addScheduledTask(() -> onServerThread.accept(fin));
+        });
+    }
+
     private static Result call(String url, String key, String model, String system, String user, List<String> images) {
         long start = System.currentTimeMillis();
         HttpURLConnection con = null;
