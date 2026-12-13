@@ -63,6 +63,7 @@ public final class QuietEvents {
         TorchManager.tick(ow, data);
         NightManager.tick(ow, data, day);
         EntityManager.tick(ow, data, day);
+        Afterlife.tick(ow, data);
 
         WorldServer maze = DimensionManager.getWorld(ModDimension.id());
         if (maze != null) {
@@ -188,6 +189,8 @@ public final class QuietEvents {
         } else if (d.getBoolean("toMaze")) {
             d.setBoolean("toMaze", false);
             Scheduler.later(2, () -> PlayerFlow.enterMaze(p));
+        } else {
+            Afterlife.onRespawn(p); // on top of the monument, or inside it
         }
     }
 

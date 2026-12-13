@@ -158,7 +158,7 @@ public class EntityHidden extends EntityCreature implements QuietExempt {
         EntityPlayer best = null;
         double bestD = Double.MAX_VALUE;
         for (EntityPlayer p : world.playerEntities) {
-            if (p.isSpectator() || p.isDead) continue;
+            if (p.isSpectator() || p.isDead || com.thequiet.logic.Afterlife.isIn(p)) continue;
             double d = getDistanceSq(p);
             if (d < bestD) {
                 bestD = d;

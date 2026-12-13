@@ -110,6 +110,7 @@ public final class HallwayEscape {
         BlockPos spawn = ow.getSpawnPoint();
         Teleport.to(p, 0, spawn.getX() + 0.5, ow.getTopSolidOrLiquidBlock(spawn).getY(), spawn.getZ() + 0.5, 0F);
         p.setGameType(GameType.SURVIVAL);
+        Afterlife.start(p); // the trees start dying from here
     }
 
     /** Called when a player dies in the plank dimension. */

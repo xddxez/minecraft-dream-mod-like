@@ -22,7 +22,7 @@ public final class NightManager {
         }
         if (data.nightDone || day < 4) return;
         for (EntityPlayer p : ow.playerEntities) {
-            if (p.isSpectator()) continue;
+            if (p.isSpectator() || Afterlife.isIn(p)) continue;
             BlockPos head = new BlockPos(p).up();
             if (p.posY < QuietConfig.caveLevel && !ow.canSeeSky(head)) {
                 data.nightActive = true;

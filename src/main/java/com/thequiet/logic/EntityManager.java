@@ -15,7 +15,7 @@ public final class EntityManager {
     @Nullable
     private static EntityPlayer anyPlayer(WorldServer ow) {
         for (EntityPlayer p : ow.playerEntities) {
-            if (!p.isSpectator() && !p.isDead) return p;
+            if (!p.isSpectator() && !p.isDead && !Afterlife.isIn(p)) return p;
         }
         return null;
     }

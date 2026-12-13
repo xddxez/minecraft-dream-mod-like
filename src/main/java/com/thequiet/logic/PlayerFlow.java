@@ -53,6 +53,7 @@ public final class PlayerFlow {
         BlockPos s = MazeStructures.SPAWN;
         Teleport.to(p, ModDimension.id(), s.getX() + 0.5, s.getY(), s.getZ() + 0.5, p.world.rand.nextFloat() * 360F);
         NBTTagCompound d = PlayerData.get(p);
+        Afterlife.clear(d);
         d.setBoolean("inMaze", true);
         d.setLong("mazeStart", p.getServer().getWorld(0).getTotalWorldTime());
         d.setBoolean("starJoined", false);

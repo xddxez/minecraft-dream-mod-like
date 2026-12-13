@@ -61,6 +61,16 @@ public class QuietData extends WorldSavedData {
     /** Maze rooms whose lights went out for good after a blackout. */
     public final Set<Integer> lostRooms = new HashSet<>();
 
+    /** After the plank rooms: the farthest anyone has walked from world spawn, in blocks. */
+    public int afterMax;
+    /** Every tree is gone, everywhere. */
+    public boolean treesGone;
+    /** The bedrock monument at spawn: where it stands and how far it is built. */
+    public boolean monumentPlaced;
+    public boolean monumentBuilt;
+    public int monumentX, monumentY, monumentZ;
+    public int monumentProgress;
+
     public QuietData() {
         super(NAME);
     }
@@ -106,6 +116,14 @@ public class QuietData extends WorldSavedData {
         for (int e : nbt.getIntArray("closedEdges")) closedEdges.add(e);
         lostRooms.clear();
         for (int r : nbt.getIntArray("lostRooms")) lostRooms.add(r);
+        afterMax = nbt.getInteger("afterMax");
+        treesGone = nbt.getBoolean("treesGone");
+        monumentPlaced = nbt.getBoolean("monumentPlaced");
+        monumentBuilt = nbt.getBoolean("monumentBuilt");
+        monumentX = nbt.getInteger("monumentX");
+        monumentY = nbt.getInteger("monumentY");
+        monumentZ = nbt.getInteger("monumentZ");
+        monumentProgress = nbt.getInteger("monumentProgress");
     }
 
     @Override
@@ -141,6 +159,14 @@ public class QuietData extends WorldSavedData {
         nbt.setInteger("nextCage", nextCage);
         nbt.setIntArray("closedEdges", toArray(closedEdges));
         nbt.setIntArray("lostRooms", toArray(lostRooms));
+        nbt.setInteger("afterMax", afterMax);
+        nbt.setBoolean("treesGone", treesGone);
+        nbt.setBoolean("monumentPlaced", monumentPlaced);
+        nbt.setBoolean("monumentBuilt", monumentBuilt);
+        nbt.setInteger("monumentX", monumentX);
+        nbt.setInteger("monumentY", monumentY);
+        nbt.setInteger("monumentZ", monumentZ);
+        nbt.setInteger("monumentProgress", monumentProgress);
         return nbt;
     }
 
