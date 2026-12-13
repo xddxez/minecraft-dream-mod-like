@@ -2,7 +2,7 @@
 
 ## Install
 1. Install Forge for Minecraft 1.12.2 (14.23.5.2847 or newer).
-2. Put `thequiet-2.1.0.jar` in your `.minecraft/mods` folder.
+2. Put `thequiet-2.2.0.jar` in your `.minecraft/mods` folder.
 3. Start a NEW world. Turn on subtitles yourself (Options > Music & Sounds > Show Subtitles).
 
 ## What happens
@@ -49,7 +49,19 @@
     cobblestone hallway with torches, and a dark oak door at the far end that never gets closer
     however long you walk. Turn around, face the wall behind you and walk backwards to reach it.
     Don't switch to second or third person (F5) in there: "*" comes running from the far end.
-    Reach the door and you are back in the overworld.
+    Reach the door and you are back at world spawn in the overworld.
+- **After the plank rooms:** the thing in the overworld leaves you alone now, but the world is dying.
+  - **Trees:** from 100 blocks away from spawn some trees have no leaves, more the farther you go,
+    and from 300 blocks none have leaves. From 400 blocks there are no trees at all.
+    Once you have been 450 blocks out, every tree everywhere is gone, including the ones you walked past.
+    (Logs standing on dirt or grass count as trees.)
+  - **The monument:** at the same moment a hollow bedrock monument, 50 by 50 blocks and 100 tall,
+    rises at world spawn. Come within 10 blocks of it and you die a second or few later, with no warning.
+  - **On top:** you wake up on its roof at midnight, and the night never ends. The moon is all black,
+    with a 2x2 pixel red dot in the middle. Look at it, then look away, and you die.
+  - **Inside:** you wake up sealed inside the monument. Every block and item texture is wrong, swapped
+    with other textures and recoloured, like two texture packs mixed together. There is no way out,
+    and dying puts you back inside.
 ## Testing quickly
 In a test world (outside the plank dimension) use `/time set`:
 `/time set 24000` = day 2, `/time set 54000` = day 3 noon, `/time set 72000` = day 4.
@@ -69,10 +81,15 @@ Needs JDK 17+ and an internet connection (it downloads Gradle 8.10, Java 8 and M
 - Windows: `gradlew.bat build`
 - Mac/Linux: `./gradlew build`
 
-The jar appears in `build/libs/thequiet-2.1.0.jar`.
+The jar appears in `build/libs/thequiet-2.2.0.jar`.
 
 On GitHub, the included workflow (`.github/workflows/build.yml`) builds the jar on every push.
 Open the Actions tab, pick the latest run and download `thequiet-jar`.
+
+## Changes in 2.2.0
+- After escaping: trees lose their leaves, then vanish, the farther you walk from spawn.
+- The bedrock monument at spawn, the black moon with the red dot, and the glitched textures inside.
+- The entity in the overworld and the midnight lock no longer go after players who escaped.
 
 ## Changes in 2.1.0
 - Maze shrunk from 1000x1000 to 200x200 blocks (about 10 minutes to beat). Start a new world for it.

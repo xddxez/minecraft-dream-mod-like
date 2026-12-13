@@ -113,7 +113,7 @@ public final class TextureGlitch {
 
     private static int[] load(IResourceManager rm, String iconName, int w, int h) {
         ResourceLocation name = new ResourceLocation(iconName);
-        ResourceLocation file = new ResourceLocation(name.getResourceDomain(), "textures/" + name.getResourcePath() + ".png");
+        ResourceLocation file = new ResourceLocation(name.getNamespace(), "textures/" + name.getPath() + ".png");
         try (IResource res = rm.getResource(file)) {
             BufferedImage img = ImageIO.read(res.getInputStream());
             if (img == null || img.getWidth() != w || img.getHeight() < h) return null;
