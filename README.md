@@ -164,6 +164,8 @@ Type these in chat. Nobody else sees them.
 - `!skip` sends you straight to the plank dimension.
 - `!api` (owner or operator) tests the DeepSeek connection. See "Letting DeepSeek haunt the world".
 - `!check` (owner or operator) has DeepSeek really use each ability once in a test area above you, then removes it.
+- `!talk message` (owner or operator, for testing) sends the message to DeepSeek; its in-character answer
+  shows in chat only for you. Nobody else sees your message or the answer, and ordinary chat is still never answered.
 - `!C` turns cheats on or off for you (creative/commands allowed, even in the plank rooms).
   It gives you operator rights while on and takes them away when off.
 
@@ -176,10 +178,13 @@ Needs JDK 17+ and an internet connection (it downloads Gradle 8.10, Java 8 and M
 - Windows: `gradlew.bat build`
 - Mac/Linux: `./gradlew build`
 
-The jar appears in `build/libs/thequiet-2.4.0.jar`.
+The jar appears in `build/libs/thequiet-2.4.1.jar`.
 
 On GitHub, the included workflow (`.github/workflows/build.yml`) builds the jar on every push.
 Open the Actions tab, pick the latest run and download `thequiet-jar`.
+
+## Changes in 2.4.1
+- `!talk message` for operators, to talk to DeepSeek directly while testing. Only you see the answer.
 
 ## Changes in 2.4.0
 - DeepSeek acts in the whole overworld, not only the caves, and is told about houses and cave houses.

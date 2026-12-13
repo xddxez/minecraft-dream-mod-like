@@ -5,6 +5,7 @@ import com.thequiet.TheQuiet;
 import com.thequiet.ai.ActionLog;
 import com.thequiet.ai.AiCheck;
 import com.thequiet.ai.AiDirector;
+import com.thequiet.ai.AiTalk;
 import com.thequiet.ai.SignReplies;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import com.thequiet.entity.EntityHidden;
@@ -294,6 +295,11 @@ public final class QuietEvents {
         if (msg.equalsIgnoreCase("!api")) {
             event.setCanceled(true);
             AiDirector.apiTest(event.getPlayer());
+            return;
+        }
+        if (msg.equalsIgnoreCase("!talk") || msg.toLowerCase().startsWith("!talk ")) {
+            event.setCanceled(true); // never shown to anyone, never logged as chat
+            AiTalk.run(event.getPlayer(), msg.length() > 5 ? msg.substring(5) : "");
             return;
         }
         if (msg.equalsIgnoreCase("!check")) {

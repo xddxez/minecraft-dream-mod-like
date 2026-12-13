@@ -74,6 +74,7 @@ public final class AiDirector {
         SignReplies.reset();
         ActionLog.reset();
         AiCheck.reset();
+        AiTalk.reset();
     }
 
     // ---------- what the players do ----------
