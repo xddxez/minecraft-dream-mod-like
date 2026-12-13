@@ -15,6 +15,9 @@ import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -35,14 +38,31 @@ public final class DeepSeek {
         public final String content;
         public final String error;
         public final long millis;
+        /** Error code from AiError when it failed (or D13 when the pictures were dropped), else null. */
+        public final String code;
+        /** True if the pictures were sent and accepted. */
+        public final boolean sawImages;
 
-        Result(boolean ok, int status, String content, String error, long millis) {
+        Result(boolean ok, int status, String content, String code, long millis) {
+            this(ok, status, content, code, millis, false);
+        }
+
+        Result(boolean ok, int status, String content, String code, long millis, boolean sawImages) {
             this.ok = ok;
             this.status = status;
             this.content = content;
-            this.error = error;
+            this.code = code;
+            this.error = code == null ? null : AiError.text(code);
             this.millis = millis;
+            this.sawImages = sawImages;
         }
+    }
+
+    /** After DeepSeek refuses pictures, send text only until this time (ms). */
+    private static volatile long imagesPausedUntil;
+
+    public static boolean imagesAllowed() {
+        return QuietConfig.aiImages && System.currentTimeMillis() >= imagesPausedUntil;
     }
 
     public static boolean hasKey() {
@@ -51,17 +71,45 @@ public final class DeepSeek {
 
     /** Sends one request; the callback runs later on the server thread. */
     public static void ask(String system, String user, Consumer<Result> onServerThread) {
+        ask(system, user, Collections.<String>emptyList(), onServerThread);
+    }
+
+    /**
+     * Sends one request with pictures (data: URLs, PNG or JPEG). The callback runs later on the server thread.
+     * If DeepSeek refuses the pictures, it is asked again with text only and pictures pause for 10 minutes.
+     */
+    public static void ask(String system, String user, List<String> images, Consumer<Result> onServerThread) {
+        final MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (!hasKey()) {
+            if (server != null) server.addScheduledTask(() -> onServerThread.accept(new Result(false, 0, null, AiError.NO_KEY, 0)));
+            return;
+        }
         final String key = QuietConfig.deepseekApiKey.trim();
         final String url = QuietConfig.deepseekUrl.trim();
-        final String model = QuietConfig.deepseekModel.trim();
+        final String textModel = QuietConfig.deepseekModel.trim();
+        final String visionModel = QuietConfig.deepseekVisionModel.trim().isEmpty() ? textModel : QuietConfig.deepseekVisionModel.trim();
+        final List<String> pics = images == null ? Collections.<String>emptyList() : new ArrayList<>(images);
         POOL.submit(() -> {
-            Result r = call(url, key, model, system, user);
-            MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
-            if (server != null) server.addScheduledTask(() -> onServerThread.accept(r));
+            Result r;
+            if (pics.isEmpty()) {
+                r = call(url, key, textModel, system, user, pics);
+            } else {
+                r = call(url, key, visionModel, system, user, pics);
+                if (!r.ok && (r.status == 400 || r.status == 413 || r.status == 422)) {
+                    imagesPausedUntil = System.currentTimeMillis() + 10 * 60 * 1000L;
+                    AiActions.LOG.warn("DeepSeek {}: sending text only for 10 minutes", AiError.text(AiError.IMAGES_REFUSED));
+                    Result t = call(url, key, textModel, system, user, Collections.<String>emptyList());
+                    r = t.ok ? new Result(true, t.status, t.content, AiError.IMAGES_REFUSED, t.millis) : t;
+                } else if (r.ok) {
+                    r = new Result(true, r.status, r.content, null, r.millis, true);
+                }
+            }
+            final Result fin = r;
+            if (server != null) server.addScheduledTask(() -> onServerThread.accept(fin));
         });
     }
 
-    private static Result call(String url, String key, String model, String system, String user) {
+    private static Result call(String url, String key, String model, String system, String user, List<String> images) {
         long start = System.currentTimeMillis();
         HttpURLConnection con = null;
         try {
@@ -74,7 +122,24 @@ public final class DeepSeek {
             messages.add(sys);
             JsonObject usr = new JsonObject();
             usr.addProperty("role", "user");
-            usr.addProperty("content", user);
+            if (images.isEmpty()) {
+                usr.addProperty("content", user);
+            } else {
+                JsonArray parts = new JsonArray();
+                JsonObject text = new JsonObject();
+                text.addProperty("type", "text");
+                text.addProperty("text", user);
+                parts.add(text);
+                for (String img : images) {
+                    JsonObject part = new JsonObject();
+                    part.addProperty("type", "image_url");
+                    JsonObject u = new JsonObject();
+                    u.addProperty("url", img);
+                    part.add("image_url", u);
+                    parts.add(part);
+                }
+                usr.add("content", parts);
+            }
             messages.add(usr);
             body.add("messages", messages);
             JsonObject thinking = new JsonObject();
@@ -103,34 +168,39 @@ public final class DeepSeek {
             String text = in == null ? "" : readAll(in);
             long ms = System.currentTimeMillis() - start;
             if (status != 200) {
-                return new Result(false, status, null, describe(status), ms);
+                AiActions.LOG.warn("DeepSeek HTTP {}: {}", status, AiError.text(codeFor(status)));
+                return new Result(false, status, null, codeFor(status), ms);
             }
-            JsonObject resp = new JsonParser().parse(text).getAsJsonObject();
-            JsonElement content = resp.getAsJsonArray("choices").get(0).getAsJsonObject()
-                    .getAsJsonObject("message").get("content");
-            if (content == null || content.isJsonNull()) {
-                return new Result(false, status, null, "DeepSeek sent an empty answer", ms);
+            JsonElement content;
+            try {
+                JsonObject resp = new JsonParser().parse(text).getAsJsonObject();
+                content = resp.getAsJsonArray("choices").get(0).getAsJsonObject()
+                        .getAsJsonObject("message").get("content");
+            } catch (Exception bad) {
+                return new Result(false, status, null, AiError.EMPTY_ANSWER, ms);
+            }
+            if (content == null || content.isJsonNull() || content.getAsString().trim().isEmpty()) {
+                return new Result(false, status, null, AiError.EMPTY_ANSWER, ms);
             }
             return new Result(true, status, content.getAsString(), null, ms);
         } catch (SocketTimeoutException e) {
-            return new Result(false, 0, null, "DeepSeek took too long to answer", System.currentTimeMillis() - start);
+            return new Result(false, 0, null, AiError.TIMEOUT, System.currentTimeMillis() - start);
         } catch (Exception e) {
-            return new Result(false, 0, null, "Could not reach DeepSeek (" + e.getClass().getSimpleName() + ")",
-                    System.currentTimeMillis() - start);
+            AiActions.LOG.warn("DeepSeek {} ({})", AiError.text(AiError.NO_CONNECTION), e.getClass().getSimpleName());
+            return new Result(false, 0, null, AiError.NO_CONNECTION, System.currentTimeMillis() - start);
         } finally {
             if (con != null) con.disconnect();
         }
     }
 
-    private static String describe(int status) {
+    private static String codeFor(int status) {
         switch (status) {
-            case 400: return "DeepSeek rejected the request (400)";
-            case 401: return "DeepSeek refused the API key (401)";
-            case 402: return "The DeepSeek account has no balance left (402)";
-            case 422: return "DeepSeek did not accept the settings, check the model name (422)";
-            case 429: return "Too many requests to DeepSeek right now (429)";
-            case 500: case 502: case 503: return "DeepSeek's servers are having trouble (" + status + ")";
-            default: return "DeepSeek answered with an error (" + status + ")";
+            case 400: case 413: return AiError.BAD_REQUEST;
+            case 401: case 403: return AiError.BAD_KEY;
+            case 402: return AiError.NO_BALANCE;
+            case 422: return AiError.BAD_SETTINGS;
+            case 429: return AiError.TOO_MANY;
+            default: return status >= 500 ? AiError.SERVER_TROUBLE : AiError.OTHER_HTTP;
         }
     }
 

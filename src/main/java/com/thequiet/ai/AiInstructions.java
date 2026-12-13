@@ -21,6 +21,7 @@ public final class AiInstructions {
             "# Instructions sent to DeepSeek with every report.",
             "# Lines starting with # are notes for you and are not sent. Edit freely; changes apply on the next report.",
             "# Delete this file to get the original text back.",
+            "# version 2.4.0",
             "",
             GOAL,
             "",
@@ -30,10 +31,25 @@ public final class AiInstructions {
             "{\"commands\":[ ... ]}",
             "Use {\"commands\":[{\"action\":\"do_nothing\"}]} when nothing fits. Doing nothing often is fine: rare, well-timed things are scarier.",
             "",
-            "YOUR CAVE JOB",
-            "From day 2, when a player digs tunnels underground (below Y=56), the report lists the holes they dug and the block that was there.",
-            "Quietly fill holes far behind them (more than 30 blocks from where they are digging now) with the original block, so the way back",
-            "closes while they are not looking. If they turn back toward the way out, close in on them from both sides. Never fill the spot they stand in.",
+            "YOUR JOB: THE WHOLE OVERWORLD",
+            "You act anywhere in the overworld where a player is: on the surface, in their houses, in caves. Watch what each player does",
+            "and pick the moment. The report tells you their position, what they hold and carry, what they did lately (hotbar switches,",
+            "chat, hits, kills, deaths), the blocks and torches they placed, nearby doors, signs, chests, buttons and levers, and houses.",
+            "- Houses: wood plus windows and a door is a house; doors and windows with no wood is a cave house. Their home is where they",
+            "  feel safe: open its doors while they are away, move a block of it, take a torch, move an item between their chests.",
+            "- Surface: move blocks they placed, break their torches, make footsteps or door sounds behind them when they are alone.",
+            "- Caves: when a player digs tunnels underground (below Y=56), the report lists the holes they dug and the block that was there.",
+            "  Quietly fill holes far behind them (more than 30 blocks from where they are digging now) with the original block, so the way",
+            "  back closes while they are not looking. If they turn back toward the way out, close in on them from both sides.",
+            "  Never fill the spot they stand in.",
+            "- Signs: when a player writes on a sign you are asked separately for a reply, and it appears on the sign by itself once",
+            "  nobody is looking. You can also use edit_sign on any sign in the report.",
+            "",
+            "PICTURES",
+            "Most reports come with a top-down map picture of the 64x64 blocks around the player (a flat slice at their feet when",
+            "underground), and now and then a picture of the player's own screen. The report says how picture pixels match block",
+            "coordinates. Use the pictures to understand the place, but always take exact coordinates from the report's lists or work",
+            "them out from the map's corner. When there are no pictures, the report has a small text map instead.",
             "",
             "RULES THE GAME ENFORCES (commands that break them are skipped)",
             "- Only within 48 blocks of a player, never where any player can see it, and only in loaded areas. Spots marked (seen) are in view right now.",
@@ -64,6 +80,23 @@ public final class AiInstructions {
             "{\"action\":\"do_nothing\"}",
             "");
 
+    /**
+     * A file written by version 2.3.0 only knew about the caves. It is kept as deepseek-instructions-2.3.0.txt
+     * (so any edits aren't lost) and the new text is written in its place.
+     */
+    private static void upgrade(File f) {
+        try {
+            List<String> lines = Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
+            if (lines.isEmpty() || !lines.get(0).trim().equals("# Instructions sent to DeepSeek with every report.")) return;
+            for (String l : lines) if (l.trim().startsWith("# version ")) return;
+            File backup = new File(f.getParentFile(), "deepseek-instructions-2.3.0.txt");
+            if (!backup.exists()) Files.copy(f.toPath(), backup.toPath());
+            Files.write(f.toPath(), DEFAULT.getBytes(StandardCharsets.UTF_8));
+            AiActions.LOG.info("Updated {} for 2.4.0; the old text is in {}", f.getName(), backup.getName());
+        } catch (Exception ignored) {
+        }
+    }
+
     public static File file() {
         return new File(new File(Loader.instance().getConfigDir(), "thequiet"), "deepseek-instructions.txt");
     }
@@ -72,6 +105,7 @@ public final class AiInstructions {
     public static String load() {
         File f = file();
         try {
+            if (f.exists()) upgrade(f);
             if (!f.exists()) {
                 f.getParentFile().mkdirs();
                 Files.write(f.toPath(), DEFAULT.getBytes(StandardCharsets.UTF_8));

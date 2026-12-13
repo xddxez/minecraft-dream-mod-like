@@ -53,4 +53,20 @@ public class QuietConfig {
 
     @Config.Comment("Tell each player when they join that the AI is on and what is sent to DeepSeek.")
     public static boolean aiJoinNotice = true;
+
+    @Config.Comment({"Send DeepSeek pictures: a top-down map the server draws, and now and then a player's screen.",
+            "Turn off to send text only (a small text map is sent instead). Pictures cost more per call."})
+    public static boolean aiImages = true;
+
+    @Config.Comment({"DeepSeek model used when a report has pictures. DeepSeek's vision guide (Dec 2026) says",
+            "deepseek-flash takes images. Leave empty to use deepseekModel."})
+    public static String deepseekVisionModel = "deepseek-flash";
+
+    @Config.Comment("Ask the player's game for a picture of their screen every this many reports (0 = never).")
+    @Config.RangeInt(min = 0, max = 100)
+    public static int aiScreenPictureEvery = 4;
+
+    @Config.Comment({"Client setting: let a server running The Quiet's AI ask this game for a small picture of your screen.",
+            "Set false and your game always says no."})
+    public static boolean sendScreenPictures = true;
 }

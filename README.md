@@ -62,21 +62,55 @@
   - **Inside:** you wake up sealed inside the monument. Every block and item texture is wrong, swapped
     with other textures and recoloured, like two texture packs mixed together. There is no way out,
     and dying puts you back inside.
-- **DeepSeek (optional):** see "Letting DeepSeek run the caves" below.
+- **DeepSeek (optional):** see "Letting DeepSeek haunt the world" below.
 
-## Letting DeepSeek run the caves
-With no key set, the mod plays exactly as described above. To hand the caves to DeepSeek:
+## Letting DeepSeek haunt the world
+With no key set, the mod plays exactly as described above. To hand the overworld to DeepSeek:
 1. Get an API key from DeepSeek's platform (DeepSeek charges per use).
-2. Open `config/thequiet.cfg` (made the first time the game runs with the mod) and put the key after
-   `deepseekApiKey=`. Restart the world. The key stays on the server; players never get it.
+2. Click the small **API** button in the top-left corner of Minecraft's main menu or pause menu, paste the
+   key (Ctrl+V, or Cmd+V on a Mac) and press Save. It shows as stars, with only the last 4 characters
+   visible so you can check the paste. It is saved in `config/thequiet.cfg` and works right away.
+   - From the main menu, or the pause menu in a single-player world: the key is for the worlds you
+     play on this computer.
+   - From the pause menu on a multiplayer server: the key is sent to that server and saved in the
+     server's config. Only an operator can set it; anyone else gets "Only an operator can set this
+     server's DeepSeek key." Other players never receive the key. The server tells everyone online that
+     the AI is now on.
+   - "Remove key" takes it out again.
+   You can still put the key in `config/thequiet.cfg` after `deepseekApiKey=` by hand.
 3. Type `!api` in chat (server owner or operator only). The mod checks that it can reach DeepSeek,
    that DeepSeek's answers can be turned into game commands (nothing is actually run), and DeepSeek
    says in chat that it works.
+4. Type `!check` (server owner or operator only) to have DeepSeek really use every ability once.
+   The mod builds a small test area in the air above you (a stone floor with a door, a lever, a sign,
+   two chests and a few blocks), DeepSeek aims one command of each kind at it, the mod runs them and
+   says in chat which worked, with an error code for any that didn't. The test area is removed 5 seconds later.
 
-While a key is set, the built-in cave refill and squeeze switch off. From day 2, about every 45 seconds
-per player (`aiSecondsPerPlayer`), the mod sends DeepSeek a short text report about that player: where
-they are, health, what they hold and carry, their recent chat, the holes they dug, blocks and torches they
-placed, and doors, signs, chests, buttons and levers nearby. DeepSeek answers with up to 3 commands from a
+While a key is set, the built-in cave refill and squeeze switch off, and DeepSeek acts anywhere in the
+overworld where players are: the surface, their houses and the caves. From day 2, about every 45 seconds
+per player (`aiSecondsPerPlayer`), the mod sends DeepSeek a report about that player: where they are,
+health, what they hold and carry, their recent chat, the action log, the holes they dug, blocks and torches
+they placed, doors, signs, chests, buttons and levers nearby, and any houses within 20 blocks
+(wood plus windows and a door is a house; doors and windows with no wood is a cave house).
+
+**Pictures.** Each report comes with a top-down map picture the server draws of the 64x64 blocks around
+the player (underground, a flat slice at their feet), with players marked. Every 4th report
+(`aiScreenPictureEvery`) the mod also asks that player's game for one small picture of their screen
+(480 pixels wide, sent in pieces, used once and not saved). DeepSeek's vision guide (December 2026) says
+`deepseek-flash` takes pictures; `deepseekVisionModel` sets the model used when there are pictures.
+If DeepSeek refuses the pictures, that report is sent again as text and pictures pause for 10 minutes.
+With `aiImages=false`, or while pictures are paused, a small text map goes in the report instead.
+A player can refuse screen pictures in their own game with `sendScreenPictures=false`.
+
+**Signs.** When a player writes on a sign in the overworld, the text is saved and DeepSeek writes an
+answer of 1 to 25 characters. The mod puts it on the sign only when no player is looking at it, or every
+player is more than 32 blocks away; if someone is looking, it waits. Answers that mention AI are thrown away.
+
+**Action log.** While a key is set, every hotbar switch, chat message, death, hit and kill is written with
+the time to `thequiet-actions.log` in the world folder (it starts a new file past 10 MB), and the latest
+ones go into that player's report.
+
+DeepSeek's answer to a report has up to 3 commands from a
 fixed list (place, break, move or replace a block, open and close doors, press a button or lever, play a
 sound to one player, rewrite a sign, move a chest item, drop an item, wait, or nothing).
 The mod checks every command first: within 48 blocks of a player, out of every player's view, in a
@@ -87,8 +121,39 @@ DeepSeek never chats.
 
 What DeepSeek is told lives in `config/thequiet/deepseek-instructions.txt`, which starts with your goal text
 and the command list. Edit it any time; it is read again for every report. Delete it to get the original back.
-Players who join see a one-line note that the server sends what they do and say to DeepSeek
-(`aiJoinNotice` turns it off). Players in creative, in the plank dimension or past the plank rooms are not reported.
+Players who join see a short note that the server sends what they do and say (and now and then a screen
+picture) to DeepSeek and logs their actions (`aiJoinNotice` turns it off).
+A file from 2.3.0 is updated to the new text the first time 2.4.0 runs; the old one is kept as
+`deepseek-instructions-2.3.0.txt`.
+
+### Error codes
+`!api`, `!check` and the server log show these codes when something doesn't work.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| D01 | No API key set | Put the key in `config/thequiet.cfg` and restart the world |
+| D02 | Could not connect to DeepSeek | Check the server's internet and `deepseekUrl` |
+| D03 | DeepSeek took too long | Try again; DeepSeek may be busy |
+| D04 | DeepSeek refused the API key | Copy the key again from DeepSeek's platform |
+| D05 | The DeepSeek account has no balance | Top up on DeepSeek's platform |
+| D06 | DeepSeek rejected the request | Check the model names; tell the mod's maker if it keeps happening |
+| D07 | DeepSeek didn't accept the settings | Check `deepseekModel` and `deepseekVisionModel` |
+| D08 | Too many requests | Raise `aiSecondsPerPlayer` |
+| D09 | DeepSeek's servers are having trouble | Wait and try again |
+| D10 | Some other error from DeepSeek | Look at the server log |
+| D11 | DeepSeek's answer was empty or unreadable | Try again |
+| D12 | DeepSeek's answer wasn't JSON | Check the instructions file still asks for JSON |
+| D13 | DeepSeek refused the pictures | Text only for 10 minutes; check `deepseekVisionModel` |
+| D14 | DeepSeek sent no chat message in a test | Try again |
+| A10 | Spot not allowed (too far, in view, not loaded, monument, outside the test area) | Normal in play; in `!check`, DeepSeek used the wrong coordinates |
+| A20 | Against the mod's rules (banned block, item or sound) | Normal; the mod blocked it |
+| A30 | The world didn't match (no door there, chest full, spot taken) | Normal in play; in `!check`, try again |
+| A40 | Command written wrong | Check the command list in the instructions file |
+| A41 | Unknown action | Same |
+| A50 | The action crashed | Send the server log to the mod's maker |
+| A60 | Ran but nothing changed | Same |
+| C01 | DeepSeek gave no command for that ability in `!check` | Try again |
+| C02 | No free space above you for the test area | Stand under open sky | Players in creative, in the plank dimension or past the plank rooms are not reported.
 
 ## Testing quickly
 In a test world (outside the plank dimension) use `/time set`:
@@ -97,7 +162,8 @@ In a test world (outside the plank dimension) use `/time set`:
 ## Secret chat commands
 Type these in chat. Nobody else sees them.
 - `!skip` sends you straight to the plank dimension.
-- `!api` (owner or operator) tests the DeepSeek connection. See "Letting DeepSeek run the caves".
+- `!api` (owner or operator) tests the DeepSeek connection. See "Letting DeepSeek haunt the world".
+- `!check` (owner or operator) has DeepSeek really use each ability once in a test area above you, then removes it.
 - `!C` turns cheats on or off for you (creative/commands allowed, even in the plank rooms).
   It gives you operator rights while on and takes them away when off.
 
@@ -110,10 +176,20 @@ Needs JDK 17+ and an internet connection (it downloads Gradle 8.10, Java 8 and M
 - Windows: `gradlew.bat build`
 - Mac/Linux: `./gradlew build`
 
-The jar appears in `build/libs/thequiet-2.3.0.jar`.
+The jar appears in `build/libs/thequiet-2.4.0.jar`.
 
 On GitHub, the included workflow (`.github/workflows/build.yml`) builds the jar on every push.
 Open the Actions tab, pick the latest run and download `thequiet-jar`.
+
+## Changes in 2.4.0
+- DeepSeek acts in the whole overworld, not only the caves, and is told about houses and cave houses.
+- Sign replies: DeepSeek answers what players write on signs, once nobody is looking.
+- Action log: hotbar switches, chat, deaths, hits and kills, with times, in the world folder and the reports.
+- Pictures: a top-down map drawn by the server, a screen picture from the player's game now and then,
+  and a text map when pictures are off.
+- Error codes, and the `!check` command that runs every ability once in a test area.
+- An **API** button in the main menu and pause menu to paste the DeepSeek key, no file editing.
+- The join note now mentions the action log and screen pictures.
 
 ## Changes in 2.3.0
 - Caves can't be farmed any more: a block the caves put back gives no items and no XP when broken,

@@ -42,6 +42,50 @@ public class QuietData extends WorldSavedData {
         }
     }
 
+    /** A sign a player wrote on, and the reply waiting for it. */
+    public static class SignRec {
+        public long pos;
+        public UUID author;
+        public String authorName = "";
+        public String text = "";
+        public long writtenAt;
+        /** The reply to write once nobody is looking; null until DeepSeek answers. */
+        public String reply;
+        public boolean asked;
+        public boolean replied;
+        public int tries;
+
+        NBTTagCompound save() {
+            NBTTagCompound c = new NBTTagCompound();
+            c.setLong("p", pos);
+            if (author != null) c.setUniqueId("a", author);
+            c.setString("n", authorName);
+            c.setString("t", text);
+            c.setLong("w", writtenAt);
+            if (reply != null) c.setString("r", reply);
+            c.setBoolean("done", replied);
+            c.setInteger("tries", tries);
+            return c;
+        }
+
+        static SignRec load(NBTTagCompound c) {
+            SignRec r = new SignRec();
+            r.pos = c.getLong("p");
+            r.author = c.hasUniqueId("a") ? c.getUniqueId("a") : null;
+            r.authorName = c.getString("n");
+            r.text = c.getString("t");
+            r.writtenAt = c.getLong("w");
+            r.reply = c.hasKey("r") ? c.getString("r") : null;
+            r.replied = c.getBoolean("done");
+            r.tries = c.getInteger("tries");
+            r.asked = r.reply != null || r.replied; // an unanswered question is asked again after a restart
+            return r;
+        }
+    }
+
+    /** Overworld signs players wrote on, oldest first (at most 300). */
+    public final List<SignRec> signs = new ArrayList<>();
+
     /** Most tunnel holes and refilled blocks remembered; the oldest are forgotten first. */
     public static final int MAX_TUNNELS = 20000;
 
@@ -123,6 +167,9 @@ public class QuietData extends WorldSavedData {
         for (int i = 0; i + 1 < rf.length; i += 2) {
             refilled.add(((long) rf[i] << 32) | (rf[i + 1] & 0xFFFFFFFFL));
         }
+        signs.clear();
+        NBTTagList sg = nbt.getTagList("signs", 10);
+        for (int i = 0; i < sg.tagCount(); i++) signs.add(SignRec.load(sg.getCompoundTagAt(i)));
         torches.clear();
         NBTTagList l = nbt.getTagList("torches", 10);
         for (int i = 0; i < l.tagCount(); i++) {
@@ -170,6 +217,9 @@ public class QuietData extends WorldSavedData {
             rf[k++] = (int) r;
         }
         nbt.setIntArray("refilled", rf);
+        NBTTagList sg = new NBTTagList();
+        for (SignRec r : signs) sg.appendTag(r.save());
+        nbt.setTag("signs", sg);
         NBTTagList l = new NBTTagList();
         for (TorchRec r : torches) {
             NBTTagCompound c = new NBTTagCompound();

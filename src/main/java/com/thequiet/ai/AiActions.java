@@ -87,6 +87,9 @@ public final class AiActions {
             "minecraft:block.chest.open", "minecraft:block.chest.close",
             "minecraft:block.stone.break", "minecraft:block.wood.break"));
 
+    /** While !check runs: the only area actions may touch, and the view rules are skipped inside it. */
+    static AxisAlignedBB testArea;
+
     private AiActions() {}
 
     // ---------- parsing ----------
@@ -184,12 +187,12 @@ public final class AiActions {
         if (why == null) {
             LOG.info("AI ({}): {}", forPlayer, c);
         } else {
-            LOG.info("AI ({}) skipped {}: {}", forPlayer, c, why);
+            LOG.info("AI ({}) skipped {}: {} {}", forPlayer, c, "[" + AiError.forReason(why) + "]", why);
         }
     }
 
     /** Returns null when done, or the reason it was skipped. */
-    private static String execute(WorldServer ow, JsonObject c, String a) {
+    static String execute(WorldServer ow, JsonObject c, String a) {
         switch (a) {
             case "place_block":
             case "replace_block": {
@@ -347,6 +350,10 @@ public final class AiActions {
 
     /** Within 48 blocks of a player, out of everyone's view, loaded, and not in the monument. */
     static String spotCheck(WorldServer ow, BlockPos p) {
+        if (testArea != null) {
+            return testArea.contains(new net.minecraft.util.math.Vec3d(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5))
+                    ? null : "outside the test area";
+        }
         if (p.getY() < 1 || p.getY() > 255) return "outside the world";
         if (!ow.isBlockLoaded(p)) return "not loaded";
         boolean near = false;
@@ -357,6 +364,10 @@ public final class AiActions {
         if (Visibility.canAnyPlayerSee(ow, p)) return "a player can see it";
         if (inMonument(ow, p)) return "inside the monument";
         return null;
+    }
+
+    public static boolean inMonumentArea(WorldServer ow, BlockPos p) {
+        return inMonument(ow, p);
     }
 
     private static boolean inMonument(WorldServer ow, BlockPos p) {
@@ -383,6 +394,7 @@ public final class AiActions {
     }
 
     private static boolean alone(WorldServer ow, EntityPlayer p) {
+        if (testArea != null) return true;
         for (EntityPlayer o : ow.playerEntities) {
             if (o != p && !o.isSpectator() && o.getDistanceSq(p) < 32 * 32) return false;
         }
@@ -407,7 +419,7 @@ public final class AiActions {
         s.getBlock().onBlockActivated(ow, p, s, fake, EnumHand.MAIN_HAND, EnumFacing.UP, 0.5F, 0.5F, 0.5F);
     }
 
-    private static String[] wrap(String text) {
+    static String[] wrap(String text) {
         List<String> lines = new ArrayList<>();
         String rest = text;
         while (!rest.isEmpty() && lines.size() < 4) {

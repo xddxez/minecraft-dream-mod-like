@@ -2,7 +2,11 @@ package com.thequiet.logic;
 
 import com.thequiet.QuietConfig;
 import com.thequiet.TheQuiet;
+import com.thequiet.ai.ActionLog;
+import com.thequiet.ai.AiCheck;
 import com.thequiet.ai.AiDirector;
+import com.thequiet.ai.SignReplies;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import com.thequiet.entity.EntityHidden;
 import com.thequiet.entity.EntityStar;
 import com.thequiet.init.ModItems;
@@ -67,6 +71,8 @@ public final class QuietEvents {
         EntityManager.tick(ow, data, day);
         Afterlife.tick(ow, data);
         AiDirector.tick(ow, data, day);
+        ActionLog.tick(ow.getMinecraftServer(), ow.getTotalWorldTime());
+        SignReplies.tick(ow, data);
         TunnelManager.clearNoDrops();
 
         WorldServer maze = DimensionManager.getWorld(ModDimension.id());
@@ -111,6 +117,9 @@ public final class QuietEvents {
         }
         if (event.getPlayer() != null) {
             AiDirector.recordPlace(event.getPlayer(), event.getPos(), event.getWorld().getTotalWorldTime());
+            if (SignReplies.isSign(event.getPlacedBlock())) {
+                SignReplies.onPlace(event.getPlayer(), event.getPos(), event.getWorld().getTotalWorldTime());
+            }
         }
         if (event.getPlacedBlock().getBlock() == Blocks.TORCH) {
             TorchManager.onPlace(event.getWorld(), event.getPos());
@@ -172,10 +181,32 @@ public final class QuietEvents {
         }
     }
 
+    // ---------- the action log: hits ----------
+
+    @SubscribeEvent
+    public static void onHurt(LivingAttackEvent event) {
+        if (event.getEntityLiving().world.isRemote) return;
+        Entity attacker = event.getSource().getTrueSource();
+        if (attacker == null) return;
+        if (attacker instanceof EntityPlayer || event.getEntityLiving() instanceof EntityPlayer) {
+            ActionLog.hit(attacker, event.getEntityLiving(), event.getEntityLiving().world.getTotalWorldTime());
+        }
+    }
+
     // ---------- deaths ----------
 
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
+        if (!event.getEntityLiving().world.isRemote) {
+            Entity killer = event.getSource().getTrueSource();
+            long t = event.getEntityLiving().world.getTotalWorldTime();
+            if (killer instanceof EntityPlayer && killer != event.getEntityLiving()) {
+                ActionLog.kill((EntityPlayer) killer, event.getEntityLiving(), t);
+            }
+            if (event.getEntityLiving() instanceof EntityPlayer) {
+                ActionLog.death((EntityPlayer) event.getEntityLiving(), event.getSource().getDamageType(), killer, t);
+            }
+        }
         if (!(event.getEntityLiving() instanceof EntityPlayerMP)) return;
         EntityPlayerMP p = (EntityPlayerMP) event.getEntityLiving();
         NBTTagCompound d = PlayerData.get(p);
@@ -265,8 +296,15 @@ public final class QuietEvents {
             AiDirector.apiTest(event.getPlayer());
             return;
         }
+        if (msg.equalsIgnoreCase("!check")) {
+            event.setCanceled(true);
+            AiCheck.run(event.getPlayer());
+            return;
+        }
         if (!msg.equals("!skip") && !msg.equalsIgnoreCase("!c")) {
-            AiDirector.recordChat(event.getPlayer(), msg, event.getPlayer().world.getTotalWorldTime());
+            long t = event.getPlayer().world.getTotalWorldTime();
+            AiDirector.recordChat(event.getPlayer(), msg, t);
+            ActionLog.chat(event.getPlayer(), msg, t);
             return;
         }
         event.setCanceled(true); // nobody sees it, not even you

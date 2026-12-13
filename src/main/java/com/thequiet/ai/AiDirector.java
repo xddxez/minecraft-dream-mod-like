@@ -51,6 +51,10 @@ public final class AiDirector {
     private static final Set<UUID> WAITING = new HashSet<>();
     private static final Map<UUID, Deque<String>> CHAT = new HashMap<>();
     private static final Map<UUID, Deque<long[]>> PLACED = new HashMap<>();
+    /** Reports sent per player, to know when to ask for a screen picture. */
+    private static final Map<UUID, Integer> COUNT = new HashMap<>();
+    /** Waiting for a screen picture until this tick, then the report goes anyway. */
+    private static final Map<UUID, Long> SHOT_UNTIL = new HashMap<>();
     private static long lastApiTest;
 
     private AiDirector() {}
@@ -64,6 +68,12 @@ public final class AiDirector {
         WAITING.clear();
         CHAT.clear();
         PLACED.clear();
+        COUNT.clear();
+        SHOT_UNTIL.clear();
+        Screens.reset();
+        SignReplies.reset();
+        ActionLog.reset();
+        AiCheck.reset();
     }
 
     // ---------- what the players do ----------
@@ -84,8 +94,12 @@ public final class AiDirector {
     /** A short note for each player who joins while the AI is on. */
     public static void onLogin(EntityPlayerMP p) {
         if (!enabled() || !QuietConfig.aiJoinNotice) return;
+        boolean pics = QuietConfig.aiImages && QuietConfig.aiScreenPictureEvery > 0;
         TextComponentString msg = new TextComponentString(
-                "This server uses DeepSeek AI. What you do and say in the overworld is sent to it.");
+                "This server uses DeepSeek AI. What you do and say in the overworld"
+                        + (pics ? ", and now and then a picture of your screen," : "")
+                        + " is sent to it, and your chat, hits, kills, deaths and hotbar switches are logged on the server."
+                        + (pics ? " To stop screen pictures, set sendScreenPictures=false in your config/thequiet.cfg." : ""));
         msg.getStyle().setColor(TextFormatting.DARK_GRAY);
         p.sendMessage(msg);
     }
@@ -102,6 +116,13 @@ public final class AiDirector {
             if (Afterlife.isIn(p)) continue;
             UUID id = p.getUniqueID();
             if (WAITING.contains(id)) continue;
+            Long shotBy = SHOT_UNTIL.get(id);
+            if (shotBy != null) {
+                if (now < shotBy && !Screens.answered(id)) continue;
+                SHOT_UNTIL.remove(id);
+                send(ow, data, p, day, true);
+                continue;
+            }
             Long next = NEXT.get(id);
             if (next == null) {
                 NEXT.put(id, now + 20L * 10); // first report ten seconds after they show up
@@ -109,24 +130,59 @@ public final class AiDirector {
             }
             if (now < next) continue;
             NEXT.put(id, now + gap);
-            WAITING.add(id);
-            String name = p.getName();
-            String report = report(ow, data, p, day);
-            DeepSeek.ask(AiInstructions.load(), report, r -> {
-                WAITING.remove(id);
-                if (!r.ok) {
-                    AiActions.LOG.warn("DeepSeek call for {} failed: {}", name, r.error);
-                    return;
-                }
-                List<JsonObject> cmds = AiActions.commands(DeepSeek.parseObject(r.content));
-                AiActions.run(ow, cmds, name);
-            });
+            int n = COUNT.merge(id, 1, Integer::sum);
+            int every = QuietConfig.aiScreenPictureEvery;
+            if (every > 0 && DeepSeek.imagesAllowed() && n % every == 0) {
+                Screens.request(p); // the report waits up to 5 seconds for it
+                SHOT_UNTIL.put(id, now + 100);
+                continue;
+            }
+            send(ow, data, p, day, false);
         }
+    }
+
+    private static void send(WorldServer ow, QuietData data, EntityPlayerMP p, int day, boolean withShot) {
+        UUID id = p.getUniqueID();
+        WAITING.add(id);
+        String name = p.getName();
+        BlockPos feet = new BlockPos(p);
+        boolean underground = feet.getY() < QuietConfig.caveLevel && !ow.canSeeSky(feet.up());
+        List<String> images = new ArrayList<>();
+        StringBuilder pics = new StringBuilder();
+        if (DeepSeek.imagesAllowed()) {
+            String map = WorldView.mapPicture(ow, p, underground);
+            if (map != null) {
+                images.add(map);
+                pics.append("Picture ").append(images.size()).append(": ").append(WorldView.mapCaption(p, underground));
+            }
+            String shot = withShot ? Screens.take(id) : null;
+            if (shot != null) {
+                images.add(shot);
+                pics.append("Picture ").append(images.size()).append(": what ").append(name)
+                        .append("'s own screen showed a few seconds ago (first person).\n");
+            }
+        } else {
+            Screens.take(id);
+        }
+        String report = report(ow, data, p, day, pics.toString(), images.isEmpty());
+        DeepSeek.ask(AiInstructions.load(), report, images, r -> {
+            WAITING.remove(id);
+            if (!r.ok) {
+                AiActions.LOG.warn("DeepSeek call for {} failed: {}", name, r.error);
+                return;
+            }
+            JsonObject answer = DeepSeek.parseObject(r.content);
+            if (answer == null) {
+                AiActions.LOG.warn("DeepSeek answer for {}: {}", name, AiError.text(AiError.NOT_JSON));
+                return;
+            }
+            AiActions.run(ow, AiActions.commands(answer), name);
+        });
     }
 
     // ---------- the report ----------
 
-    private static String report(WorldServer ow, QuietData data, EntityPlayerMP p, int day) {
+    private static String report(WorldServer ow, QuietData data, EntityPlayerMP p, int day, String pictures, boolean textMap) {
         StringBuilder sb = new StringBuilder();
         long now = ow.getTotalWorldTime();
         BlockPos feet = new BlockPos(p);
@@ -231,6 +287,33 @@ public final class AiDirector {
         if (shown == 0) sb.append(" none\n");
 
         nearby(ow, feet, sb);
+        Houses.describe(ow, feet, sb);
+
+        sb.append("Signs players wrote on near here (your replies appear on them by themselves):");
+        shown = 0;
+        for (QuietData.SignRec r : data.signs) {
+            BlockPos sp = BlockPos.fromLong(r.pos);
+            if (sp.distanceSq(feet) > 48 * 48 || shown >= 8) continue;
+            sb.append(shown == 0 ? "\n" : "").append("  ").append(xyz(sp)).append(" by ").append(r.authorName)
+                    .append(": \"").append(r.text).append("\"")
+                    .append(r.replied ? ", you answered \"" + r.reply + "\"" : r.reply != null ? ", your answer \"" + r.reply + "\" is waiting until nobody looks" : "")
+                    .append("\n");
+            shown++;
+        }
+        if (shown == 0) sb.append(" none\n");
+
+        List<ActionLog.Entry> acts = ActionLog.recent(p.getUniqueID());
+        sb.append("What they did lately (action log):");
+        if (acts.isEmpty()) sb.append(" nothing logged\n");
+        else {
+            sb.append("\n");
+            for (ActionLog.Entry e : acts) {
+                sb.append("  ").append(Math.max(0, (now - e.tick) / 20)).append("s ago: ").append(e.text).append("\n");
+            }
+        }
+
+        if (!pictures.isEmpty()) sb.append(pictures);
+        if (textMap) sb.append(WorldView.textMap(ow, p, underground));
         sb.append("Answer with JSON: {\"commands\":[...]} (at most 3).\n");
         return sb.toString();
     }
@@ -335,16 +418,21 @@ public final class AiDirector {
     // ---------- !api ----------
 
     /** The !api chat command: checks DeepSeek can be reached, understands the commands and can talk. */
+    /** Operators, or the owner of a single-player world. */
+    public static boolean allowed(EntityPlayerMP p) {
+        MinecraftServer server = p.getServer();
+        return server != null && (server.getPlayerList().canSendCommands(p.getGameProfile())
+                || (server.isSinglePlayer() && p.getName().equals(server.getServerOwner())));
+    }
+
     public static void apiTest(EntityPlayerMP p) {
         MinecraftServer server = p.getServer();
-        boolean allowed = server != null && (server.getPlayerList().canSendCommands(p.getGameProfile())
-                || (server.isSinglePlayer() && p.getName().equals(server.getServerOwner())));
-        if (!allowed) {
+        if (!allowed(p)) {
             say(p, "Only the server owner or an operator can run !api.", TextFormatting.GRAY);
             return;
         }
         if (!enabled()) {
-            say(p, "No DeepSeek key is set. Put it in config/thequiet.cfg (deepseekApiKey), then restart the world.", TextFormatting.RED);
+            say(p, AiError.text(AiError.NO_KEY) + ". Put it in config/thequiet.cfg (deepseekApiKey), then restart the world.", TextFormatting.RED);
             return;
         }
         long nowMs = System.currentTimeMillis();
@@ -372,7 +460,7 @@ public final class AiDirector {
             say(pl, "Reached DeepSeek (" + QuietConfig.deepseekModel + ", " + r.millis + " ms).", TextFormatting.GREEN);
             JsonObject answer = DeepSeek.parseObject(r.content);
             if (answer == null) {
-                say(pl, "But its answer was not readable JSON, so it can't control the game yet.", TextFormatting.RED);
+                say(pl, "But " + AiError.text(AiError.NOT_JSON) + ", so it can't control the game yet.", TextFormatting.RED);
                 return;
             }
             int good = 0, total = 0;
@@ -390,10 +478,10 @@ public final class AiDirector {
                 }
             }
             say(pl, "Control: " + good + " of " + total + " test commands understood ("
-                    + kinds.size() + " of 12 kinds). Nothing was run.", good > 0 ? TextFormatting.GREEN : TextFormatting.RED);
+                    + kinds.size() + " of 12 kinds). Nothing was run; type !check to run them for real.", good > 0 ? TextFormatting.GREEN : TextFormatting.RED);
             String said = AiActions.str(answer, "say");
             if (said == null || said.trim().isEmpty()) {
-                say(pl, "Talk: DeepSeek sent no message.", TextFormatting.RED);
+                say(pl, "Talk: " + AiError.text(AiError.NO_TALK) + ".", TextFormatting.RED);
             } else {
                 String clean = said.trim();
                 if (clean.length() > 200) clean = clean.substring(0, 200);
