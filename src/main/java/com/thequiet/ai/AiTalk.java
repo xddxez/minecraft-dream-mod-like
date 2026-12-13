@@ -13,11 +13,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * "!talk message" (operators only, for testing): the message goes to DeepSeek and its answer is shown only to
- * the player who typed it. Nobody else sees either line. Ordinary chat is still never answered.
+ * "!talk message" (operators only, for testing): the message goes to DeepSeek as a normal assistant (not the
+ * haunting instructions) and its answer is shown only to the player who typed it. Nobody else sees either line.
+ * Ordinary chat is still never answered.
  */
 public final class AiTalk {
-    private static final int MAX_IN = 200, MAX_OUT = 250;
+    private static final int MAX_IN = 200, MAX_OUT = 600;
     private static final Map<UUID, Long> LAST = new HashMap<>();
     private static final Set<UUID> WAITING = new HashSet<>();
 
@@ -53,13 +54,13 @@ public final class AiTalk {
         LAST.put(id, now);
         WAITING.add(id);
         say(p, "> " + msg, TextFormatting.DARK_GRAY);
-        String user = "TALK TEST. The server owner is speaking to you directly, to test you. Only they will see your answer.\n"
-                + "Stay fully in character as the being described above. Never say you are an AI.\n"
-                + "Their message: \"" + msg.replace("\"", "'") + "\"\n"
-                + "Answer in one or two short, eerie sentences. Answer with JSON: {\"say\":\"...\"}";
+        String system = "You are a helpful assistant. The owner of a Minecraft server is talking to you through the !talk "
+                + "test command of their mod, The Quiet, to check that you work. Answer normally and helpfully, as yourself, "
+                + "not in any character. Keep it short, because your answer shows in Minecraft chat (a few sentences at most, "
+                + "plain text, no markdown). Answer with JSON: {\"say\":\"your answer\"}";
         String name = p.getName();
         MinecraftServer server = p.getServer();
-        DeepSeek.ask(AiInstructions.load(), user, r -> {
+        DeepSeek.ask(system, msg, r -> {
             WAITING.remove(id);
             EntityPlayerMP pl = server == null ? null : server.getPlayerList().getPlayerByUsername(name);
             if (pl == null) return;
@@ -79,7 +80,7 @@ public final class AiTalk {
             }
             said = said.replace('\n', ' ').replace('\r', ' ').trim();
             if (said.length() > MAX_OUT) said = said.substring(0, MAX_OUT);
-            say(pl, "[???] " + said, TextFormatting.DARK_RED);
+            say(pl, "[DeepSeek] " + said, TextFormatting.AQUA);
         });
     }
 

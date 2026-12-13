@@ -20,7 +20,7 @@ import net.minecraftforge.fml.relauncher.Side;
 public class TheQuiet {
     public static final String MODID = "thequiet";
     public static final String NAME = "The Quiet";
-    public static final String VERSION = "2.4.1";
+    public static final String VERSION = "2.4.2";
 
     public static final SimpleNetworkWrapper NET = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
 
