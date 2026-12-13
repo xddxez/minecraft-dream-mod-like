@@ -27,9 +27,15 @@ import java.util.UUID;
  * opening and closing doors. Every 30 seconds he runs for 10 seconds and the lights die.
  * Hide in a closet with the iron door shut and he gives up and goes far away.
  * He never says anything, except at the iron door at the end of the bridge.
+ * When the escape tracker reaches 0 he comes straight for you through the walls, and in the
+ * cobblestone hallway he runs at you if you look away from first person.
  */
 public class EntityStar extends EntityQuietBase {
-    public static final int CHASE = 0, SEARCH = 1, LEAVE = 2, SCENE = 3;
+    public static final int CHASE = 0, SEARCH = 1, LEAVE = 2, SCENE = 3, RUSH = 4, HALL = 5;
+    /** Blocks per tick when the tracker hits 0 (a sprinting player is about 0.28). */
+    private static final double RUSH_STEP = 0.42;
+    /** Blocks per tick down the cobblestone hallway: angry-enderman fast. */
+    private static final double HALL_STEP = 0.45;
     private static final int BOOST_EVERY = 600, BOOST_FOR = 200;
 
     private UUID target;
@@ -91,7 +97,7 @@ public class EntityStar extends EntityQuietBase {
     @Override
     public void onUpdate() {
         super.onUpdate();
-        if (mode == SCENE) {
+        if (mode == SCENE || mode == RUSH || mode == HALL) {
             renderYawOffset = rotationYaw;
             rotationYawHead = rotationYaw;
         }
@@ -100,12 +106,28 @@ public class EntityStar extends EntityQuietBase {
     @Override
     protected void updateAITasks() {
         EntityPlayer p = target == null ? null : world.getPlayerEntityByUUID(target);
-        if (p == null || p.isDead || p.world != world || p.posX < MazeStructures.PAST_IRON_X) {
+        if (p == null || p.isDead || p.world != world) {
+            setDead();
+            return;
+        }
+        if (mode == HALL) {
+            if (!MazeStructures.inHallway(p.posX, p.posY, p.posZ)) {
+                setDead();
+                return;
+            }
+            rush(p, HALL_STEP, SoundEvents.BLOCK_STONE_STEP);
+            return;
+        }
+        if (p.posX < MazeStructures.PAST_IRON_X) {
             setDead();
             return;
         }
         if (mode == SCENE) {
             scene(p);
+            return;
+        }
+        if (mode == RUSH) {
+            rush(p, RUSH_STEP, SoundEvents.BLOCK_WOOD_STEP);
             return;
         }
         life++;
@@ -243,6 +265,54 @@ public class EntityStar extends EntityQuietBase {
     }
 
     // ---------------------------------------------------------------------
+    // straight at you, through anything
+
+    /** The escape tracker hit 0: he appears close by and comes straight through the walls. */
+    public void startRush(EntityPlayer p) {
+        mode = RUSH;
+        modeTimer = 0;
+        boosting = true;
+        noClip = true;
+        setNoGravity(true);
+        getNavigator().clearPath();
+        double a = rand.nextDouble() * Math.PI * 2;
+        setLocationAndAngles(p.posX + Math.cos(a) * 12, p.posY, p.posZ + Math.sin(a) * 12, 0F, 0F);
+    }
+
+    /** At the far end of the cobblestone hallway, by the door. */
+    public void startHall(EntityPlayer p) {
+        mode = HALL;
+        modeTimer = 0;
+        boosting = true;
+        noClip = true;
+        setNoGravity(true);
+        getNavigator().clearPath();
+        setLocationAndAngles(MazeStructures.HALL_DOOR_X + 1.5, MazeStructures.HALL_FLOOR + 1,
+                MazeStructures.BRIDGE_Z + 0.5, -90F, 0F);
+    }
+
+    private void rush(EntityPlayer p, double stepLen, net.minecraft.util.SoundEvent step) {
+        modeTimer++;
+        motionX = motionY = motionZ = 0;
+        double dx = p.posX - posX, dy = p.posY - posY, dz = p.posZ - posZ;
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        rotationYaw = (float) (MathHelper.atan2(dz, dx) * (180D / Math.PI)) - 90F;
+        renderYawOffset = rotationYaw;
+        rotationYawHead = rotationYaw;
+        rotationPitch = 0;
+        if (len > 0.001) {
+            double k = Math.min(stepLen, len) / len;
+            setPosition(posX + dx * k, posY + dy * k, posZ + dz * k);
+            limbSwingAmount = 1.0F;
+        }
+        if (modeTimer % 4 == 0) playSound(step, 1.6F, 0.9F + rand.nextFloat() * 0.2F);
+        if (len < 1.3 && p instanceof EntityPlayerMP) {
+            QuietDamage.killInDimension(p);
+            setDead();
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // the iron door scene
 
     /** Puts him on the bridge behind the player for the old scene at the iron door. */
@@ -295,5 +365,10 @@ public class EntityStar extends EntityQuietBase {
         mode = nbt.getInteger("StarMode");
         life = nbt.getInteger("StarLife");
         sceneTimer = nbt.getInteger("StarScene");
+        if (mode == RUSH || mode == HALL) {
+            noClip = true;
+            setNoGravity(true);
+            boosting = true;
+        }
     }
 }

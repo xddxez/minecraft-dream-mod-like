@@ -43,6 +43,8 @@ public final class MazeRuntime {
     private static int version;
     private static int[] leverDist;
     private static int leverDistVersion = -1;
+    private static int[] exitDist;
+    private static int exitDistVersion = -1;
     private static int cachedTarget = -1, cachedTargetVersion = -1;
     private static int[] cachedTargetDist;
     private static final Random RAND = new Random();
@@ -56,6 +58,7 @@ public final class MazeRuntime {
         blackout = false;
         version++;
         leverDist = null;
+        exitDist = null;
         cachedTargetDist = null;
         cachedTarget = -1;
     }
@@ -228,6 +231,35 @@ public final class MazeRuntime {
         return leverDist;
     }
 
+    /** The cells of the west exit room (the basement door is in its west wall). */
+    public static int[] exitCells() {
+        int j = (WEST_EXIT_Z + R) / CELL;
+        return new int[]{cell(0, j), cell(1, j)};
+    }
+
+    /** Path distance (cells) from every cell to the west exit. */
+    public static int[] exitDistances(MazeLayout layout) {
+        if (exitDist == null || exitDistVersion != version) {
+            exitDist = bfs(layout, exitCells(), null);
+            exitDistVersion = version;
+        }
+        return exitDist;
+    }
+
+    /** Walking distance in blocks from a spot to the maze exit door, or -1 if there is no way there. */
+    public static int blocksToExit(MazeLayout layout, double x, double y, double z) {
+        int c = cellAt(x, z);
+        if (c < 0) return -1;
+        int d = exitDistances(layout)[c];
+        return d < 0 ? -1 : d * CELL + 2;
+    }
+
+    /** True while this player is running for the exit after the lever (they need a way to the exit, not the lever). */
+    public static boolean escaping(EntityPlayer p) {
+        NBTTagCompound d = PlayerData.get(p);
+        return d.hasKey("escapeStart") && !d.getBoolean("escaped");
+    }
+
     /** Distances from one target cell (where a player is), cached until the target or the walls change. */
     public static int[] distancesTo(MazeLayout layout, int targetCell) {
         if (cachedTargetDist == null || cachedTarget != targetCell || cachedTargetVersion != version) {
@@ -308,13 +340,13 @@ public final class MazeRuntime {
     // players
     // =====================================================================
 
-    /** Players walking the maze right now (not caged, not in the red light game). */
+    /** Players walking the maze right now (not caged, not in the cobblestone hallway). */
     public static List<EntityPlayerMP> mazePlayers(WorldServer maze) {
         List<EntityPlayerMP> out = new ArrayList<>();
         for (EntityPlayer ep : maze.playerEntities) {
             if (!(ep instanceof EntityPlayerMP) || ep.isDead) continue;
             NBTTagCompound d = PlayerData.get(ep);
-            if (d.getBoolean("caged") || d.getBoolean("inGame")) continue;
+            if (d.getBoolean("caged") || d.getBoolean("inHall")) continue;
             if (Math.abs(ep.posX) > R || Math.abs(ep.posZ) > R) continue;
             out.add((EntityPlayerMP) ep);
         }
@@ -333,7 +365,7 @@ public final class MazeRuntime {
         if (now % 40 == 0) syncLamps(maze);
     }
 
-    /** Hallways out of sight close up or open again, but there is always a way to the lever. */
+    /** Hallways out of sight close up or open again, but there is always a way to the lever (or, after it, the exit). */
     public static void shiftWalls(WorldServer maze) {
         QuietData d = data();
         MazeLayout layout = MazeLayout.get(maze.getSeed());
@@ -364,8 +396,16 @@ public final class MazeRuntime {
         java.util.Collections.shuffle(list, RAND);
 
         int[] playerCells = new int[players.size()];
-        for (int k = 0; k < players.size(); k++) playerCells[k] = cellAt(players.get(k).posX, players.get(k).posZ);
+        boolean[] toExit = new boolean[players.size()];
+        boolean anyLever = false, anyExit = false;
+        for (int k = 0; k < players.size(); k++) {
+            playerCells[k] = cellAt(players.get(k).posX, players.get(k).posZ);
+            toExit[k] = escaping(players.get(k));
+            if (toExit[k]) anyExit = true;
+            else anyLever = true;
+        }
         int[] lever = leverCells(layout);
+        int[] exit = exitCells();
         int changes = 0;
 
         for (int e : list) {
@@ -380,9 +420,12 @@ public final class MazeRuntime {
             } else {
                 Set<Integer> test = new HashSet<>();
                 test.add(e);
-                int[] dist = bfs(layout, lever, test);
+                int[] distL = anyLever ? bfs(layout, lever, test) : null;
+                int[] distE = anyExit ? bfs(layout, exit, test) : null;
                 boolean ok = true;
-                for (int pc : playerCells) {
+                for (int k = 0; k < playerCells.length; k++) {
+                    int pc = playerCells[k];
+                    int[] dist = toExit[k] ? distE : distL;
                     if (pc >= 0 && walkable(layout, pc) && dist[pc] < 0) {
                         ok = false;
                         break;

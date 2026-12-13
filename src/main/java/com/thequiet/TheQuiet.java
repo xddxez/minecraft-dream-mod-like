@@ -2,6 +2,7 @@ package com.thequiet;
 
 import com.thequiet.logic.MazeRuntime;
 import com.thequiet.net.HudMessage;
+import com.thequiet.net.PerspectiveMessage;
 import com.thequiet.world.ModDimension;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
@@ -14,7 +15,7 @@ import net.minecraftforge.fml.relauncher.Side;
 public class TheQuiet {
     public static final String MODID = "thequiet";
     public static final String NAME = "The Quiet";
-    public static final String VERSION = "2.0.0";
+    public static final String VERSION = "2.1.0";
 
     public static final SimpleNetworkWrapper NET = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
 
@@ -22,6 +23,7 @@ public class TheQuiet {
     public void preInit(FMLPreInitializationEvent event) {
         ModDimension.register();
         NET.registerMessage(HudMessage.Handler.class, HudMessage.class, 0, Side.CLIENT);
+        NET.registerMessage(PerspectiveMessage.Handler.class, PerspectiveMessage.class, 1, Side.SERVER);
     }
 
     @Mod.EventHandler

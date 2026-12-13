@@ -67,7 +67,6 @@ public final class QuietEvents {
         WorldServer maze = DimensionManager.getWorld(ModDimension.id());
         if (maze != null) {
             MazeManager.tick(maze, ow.getTotalWorldTime());
-            RedLightGame.tick(maze);
         }
 
         if (ow.getTotalWorldTime() % 20 == 0) {
@@ -165,7 +164,7 @@ public final class QuietEvents {
 
         if (p.dimension == ModDimension.id()) {
             // Dying in the planks: the cage, forever.
-            RedLightGame.onDeath(p);
+            HallwayEscape.onDeath(p);
             d.setBoolean("caged", true);
             return;
         }

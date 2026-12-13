@@ -27,12 +27,6 @@ public class QuietConfig {
     @Config.Comment("Remove every animal, monster and villager from the world.")
     public static boolean emptyWorld = true;
 
-    @Config.Comment("How fast the giant runs at the end of the red light game, in blocks per tick (a sprinting player is about 0.28).")
-    public static double giantSpeed = 0.42;
-
-    @Config.Comment("Ticks after the giant finishes turning before moving counts (red light).")
-    public static int redLightGraceTicks = 5;
-
     @Config.Comment("How fast \"*\" walks in the plank maze (mob speed; a zombie is 0.23, about 2 blocks a second here).")
     public static double starWalkSpeed = 0.21;
 

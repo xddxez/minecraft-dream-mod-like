@@ -33,7 +33,20 @@ public final class PlayerFlow {
 
     /** Killed by the entity on day 4: wake up in the planks with nothing. */
     public static void enterMaze(EntityPlayerMP p) {
-        maze(p);
+        WorldServer w = maze(p);
+        // A fresh run: if nobody else is in the maze, the lever goes back up and the iron door shuts.
+        QuietData data = QuietData.get(DimensionManager.getWorld(0));
+        if (data.leverPulled) {
+            boolean others = false;
+            for (EntityPlayerMP o : MazeRuntime.mazePlayers(w)) {
+                if (o != p && PlayerData.get(o).getBoolean("inMaze")) others = true;
+            }
+            if (!others) {
+                MazeStructures.resetLever(w);
+                data.leverPulled = false;
+                data.markDirty();
+            }
+        }
         p.inventory.clear();
         p.inventory.addItemStackToInventory(new ItemStack(ModItems.LEVER_FINDER));
         p.setGameType(GameType.ADVENTURE);
@@ -44,8 +57,13 @@ public final class PlayerFlow {
         d.setLong("mazeStart", p.getServer().getWorld(0).getTotalWorldTime());
         d.setBoolean("starJoined", false);
         d.setBoolean("sceneDone", false);
-        d.removeTag("starId");
-        d.setBoolean("inGame", false);
+        d.removeTag("starIdMost");
+        d.removeTag("starIdLeast");
+        d.removeTag("escapeStart");
+        d.setBoolean("escaped", false);
+        d.setBoolean("rushing", false);
+        d.setBoolean("inHall", false);
+        d.setBoolean("hallStar", false);
         d.setInteger("mazeFood", Math.max(p.getFoodStats().getFoodLevel(), 6));
     }
 
@@ -63,7 +81,7 @@ public final class PlayerFlow {
             MazeStructures.buildCage(w, idx);
         }
         d.setBoolean("caged", true);
-        d.setBoolean("inGame", false);
+        d.setBoolean("inHall", false);
         d.setBoolean("inMaze", false);
         p.inventory.clear();
         p.setGameType(GameType.ADVENTURE);

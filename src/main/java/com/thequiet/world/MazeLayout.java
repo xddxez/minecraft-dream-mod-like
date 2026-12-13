@@ -13,18 +13,21 @@ import java.util.Random;
 /**
  * The plan of the whole plank maze, worked out once from the world seed.
  *
- * The maze is a grid of 200 x 200 cells, 5 blocks each, from -500 to 500 on X and Z.
+ * The maze is a grid of 40 x 40 cells, 5 blocks each, from -100 to 100 on X and Z
+ * (small enough to beat in about 10 minutes).
  * Grid lines (every 5th block) hold walls, doors and doorways; the 4x4 inside of a cell is floor.
  * Cells are grouped into rooms: small rooms, hallways (some lined with doors), huge empty rooms,
  * pit rooms, stairwells to a fake second floor full of closets, the start room and the lever room.
  *
- * Coordinates called "x'" / "z'" below are block coordinates shifted by R, so they run 0..1000.
+ * Coordinates called "x'" / "z'" below are block coordinates shifted by R, so they run 0..2R.
  * Nothing here touches the world: the chunk generator and the runtime read from it.
  */
 public final class MazeLayout {
-    public static final int R = 500;
+    public static final int R = 100;
     public static final int CELL = 5;
-    public static final int N = 200;
+    public static final int N = 2 * R / CELL;
+    /** How much smaller this maze is than a 200x200-cell one; room counts scale with it. */
+    private static final double AREA = N * N / 40000.0;
     public static final int FLOOR = 63;
 
     // ---- edge kinds ----
@@ -369,24 +372,28 @@ public final class MazeLayout {
     }
 
     private void placeSpecialRooms(Random rnd) {
-        startRoom = newRoom(T_START, 99, 99, 100, 100, FLOOR + 5, true);
+        startRoom = newRoom(T_START, N / 2 - 1, N / 2 - 1, N / 2, N / 2, FLOOR + 5, true);
         int wz = (WEST_EXIT_Z + R) / CELL, ez = (EAST_EXIT_Z + R) / CELL;
         newRoom(T_EXIT, 0, wz, 1, wz, FLOOR + 5, true);
         newRoom(T_EXIT, N - 2, ez, N - 1, ez, FLOOR + 5, true);
 
-        // The lever room: 2x2 cells, far from the start.
+        // The lever room: 2x2 cells, well away from the start, on the west half so the
+        // run from the lever to the exit fits in the escape timer.
+        int minDist = Math.max(8, N / 5);
         for (int tries = 0; tries < 10000 && leverRoom < 0; tries++) {
-            int i = 4 + rnd.nextInt(N - 9), j = 4 + rnd.nextInt(N - 9);
-            int di = i - 99, dj = j - 99;
-            if (di * di + dj * dj < 40 * 40) continue;
+            int i = 3 + rnd.nextInt(Math.max(1, N / 2 - 8)), j = 3 + rnd.nextInt(N - 7);
+            int di = i - (N / 2 - 1), dj = j - (N / 2 - 1);
+            if (di * di + dj * dj < minDist * minDist) continue;
             if (!freeRing(i, j, i + 1, j + 1)) continue;
             leverRoom = newRoom(T_LEVER, i, j, i + 1, j + 1, FLOOR + 6, true);
         }
 
         // Huge rooms with no purpose.
         int big = 0;
-        for (int tries = 0; tries < 400 && big < 16; tries++) {
-            int w = 7 + rnd.nextInt(6), h = 7 + rnd.nextInt(6);
+        int bigWanted = Math.max(2, (int) Math.round(16 * AREA));
+        int bigMin = N >= 100 ? 7 : 5;
+        for (int tries = 0; tries < 400 && big < bigWanted; tries++) {
+            int w = bigMin + rnd.nextInt(bigMin - 1), h = bigMin + rnd.nextInt(bigMin - 1);
             int i = 1 + rnd.nextInt(N - w - 2), j = 1 + rnd.nextInt(N - h - 2);
             if (!freeRing(i, j, i + w - 1, j + h - 1)) continue;
             int id = newRoom(T_BIG, i, j, i + w - 1, j + h - 1, FLOOR + 12 + rnd.nextInt(7), rnd.nextFloat() < 0.55F);
@@ -404,7 +411,8 @@ public final class MazeLayout {
 
         // Stairs up to the "second floor" (3 cells along X, 2 along Z).
         int stairs = 0;
-        for (int tries = 0; tries < 2000 && stairs < 30; tries++) {
+        int stairsWanted = Math.max(3, (int) Math.round(30 * AREA));
+        for (int tries = 0; tries < 2000 && stairs < stairsWanted; tries++) {
             int i = 1 + rnd.nextInt(N - 5), j = 1 + rnd.nextInt(N - 4);
             if (!freeRing(i, j, i + 2, j + 1)) continue;
             newRoom(T_STAIR, i, j, i + 2, j + 1, FLOOR + 11, rnd.nextFloat() < 0.8F);
@@ -416,9 +424,10 @@ public final class MazeLayout {
 
     private void placeHalls(Random rnd) {
         int halls = 0;
-        for (int tries = 0; tries < 20000 && halls < 900; tries++) {
+        int hallsWanted = Math.max(30, (int) Math.round(900 * AREA));
+        for (int tries = 0; tries < 20000 && halls < hallsWanted; tries++) {
             boolean alongX = rnd.nextBoolean();
-            int len = 5 + rnd.nextInt(10);
+            int len = N >= 100 ? 5 + rnd.nextInt(10) : 4 + rnd.nextInt(8);
             int i = rnd.nextInt(N), j = rnd.nextInt(N);
             int x1 = alongX ? i + len - 1 : i, z1 = alongX ? j : j + len - 1;
             if (!free(i, j, x1, z1)) continue;

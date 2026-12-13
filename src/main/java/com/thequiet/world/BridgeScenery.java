@@ -159,7 +159,7 @@ public final class BridgeScenery {
     /** Leaves room around the bridge, the basement and the maze. */
     private static boolean keepOut(int x, int y, int z) {
         if (x >= -R - 2) return true;
-        return x >= -R - 104 && Math.abs(z - BZ) <= 8 && y >= 46 && y <= 72;
+        return x >= -R - 162 && Math.abs(z - BZ) <= 8 && y >= 46 && y <= 72; // bridge and cobblestone hallway
     }
 
     /** Patches of bedrock and stone that flow along the surface. */

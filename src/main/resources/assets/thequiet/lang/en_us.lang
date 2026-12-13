@@ -2,6 +2,4 @@ thequiet.subtitle.watching=entities:hidden:watching
 thequiet.subtitle.screaming=entities:screaming
 entity.thequiet.entity.name=
 entity.thequiet.star.name=*
-entity.thequiet.giant.name=
-entity.thequiet.race_villager.name=Villager
 item.thequiet.lever_finder_5000.name=lever-finder-5000

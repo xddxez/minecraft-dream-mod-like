@@ -1,6 +1,9 @@
 package com.thequiet.world;
 
 import net.minecraft.block.BlockDoor;
+import net.minecraft.block.BlockLever;
+import net.minecraft.block.BlockPlanks;
+import net.minecraft.block.BlockTorch;
 import net.minecraft.block.BlockStairs;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -15,7 +18,7 @@ import static com.thequiet.world.MazeLayout.R;
 /**
  * Hand-placed parts of the plank dimension:
  * the sunny door (a trap over the void), the basement and bridge, the locked iron door,
- * the hidden lever, the red light hallway and the bedrock cages.
+ * the cobblestone hallway past the iron door, and the bedrock cages.
  */
 public final class MazeStructures {
     private static final IBlockState PLANK = Blocks.PLANKS.getDefaultState();
@@ -31,19 +34,28 @@ public final class MazeStructures {
     public static final BlockPos IRON_DOOR = new BlockPos(-R - 94, 57, BZ);
     /** Start of the bridge, right outside the basement. */
     public static final BlockPos STAR_SPAWN = new BlockPos(-R - 24, 57, BZ);
-    /** Walking past this X (beyond the iron door) starts the red light game. */
-    public static final double PAST_IRON_X = -R - 95;
-    /** West end of the bridge platform. */
-    public static final int PLATFORM_X0 = -R - 98;
+    /** Walking past this X (through the iron door) puts you in the cobblestone hallway. */
+    public static final double PAST_IRON_X = -R - 94.7;
+    /** West end of the bridge platform (the iron door wall is just past it). */
+    public static final int PLATFORM_X0 = -R - 93;
 
     // East side: the sunny door.
     public static final BlockPos SUN_DOOR = new BlockPos(R, FLOOR + 1, MazeLayout.EAST_EXIT_Z);
 
-    // Red light hallway.
-    public static final int HALL_X0 = 10000;
-    public static final int HALL_X1 = 10300;
-    public static final int HALL_HALF_WIDTH = 7;
-    public static final int HALL_CEIL = FLOOR + 25;
+    // The cobblestone hallway behind the iron door: 5 wide, 4 tall, running west.
+    /** X of the iron door wall (the east end of the hallway). */
+    public static final int HALL_EAST_WALL = -R - 94;
+    /** X of the spruce wall holding the dark oak door at the far end. */
+    public static final int HALL_DOOR_X = -R - 150;
+    /** The hallway floor block; you walk at HALL_FLOOR + 1. */
+    public static final int HALL_FLOOR = 56;
+    /** Half the hallway's width (5 wide: BZ-2..BZ+2). */
+    public static final int HALL_HALF = 2;
+    /** Torches are this far apart, and the endless loop moves you back by the same amount, so it is seamless. */
+    public static final int HALL_LOOP = 4;
+    /** Facing the door, you can never get further in than this (plus one loop). */
+    public static final double HALL_ANCHOR = -R - 99;
+    public static final BlockPos HALL_DOOR = new BlockPos(HALL_DOOR_X, HALL_FLOOR + 1, BRIDGE_Z);
 
     // Cages.
     public static final int CAGE_X = 30000, CAGE_Y = 100, CAGE_Z = 30000;
@@ -106,34 +118,65 @@ public final class MazeStructures {
         fill(w, px0, 56, BZ - 4, px1, 56, BZ + 4, PLANK);
         fill(w, px0, 57, BZ - 4, px1, 57, BZ - 4, fence);
         fill(w, px0, 57, BZ + 4, px1, 57, BZ + 4, fence);
-        fill(w, px0, 57, BZ - 4, px0, 57, BZ + 4, fence);
         fill(w, px1, 57, BZ - 4, px1, 57, BZ - 3, fence);
         fill(w, px1, 57, BZ + 3, px1, 57, BZ + 4, fence);
-        fill(w, -R - 94, 57, BZ - 4, -R - 94, 61, BZ + 4, PLANK);
+
+        buildCobbleHallway(w);
         door(w, IRON_DOOR, EnumFacing.WEST, Blocks.IRON_DOOR);
         // The lever itself is placed by the maze generator.
+    }
+
+    /**
+     * The hallway past the iron door: cobblestone, 5 wide and 4 tall, torches every 4 blocks,
+     * a dark oak door in a spruce wall at the far end. The endless part is done by HallwayEscape.
+     */
+    private static void buildCobbleHallway(World w) {
+        IBlockState cobble = Blocks.COBBLESTONE.getDefaultState();
+        int x0 = HALL_DOOR_X, x1 = HALL_EAST_WALL;
+        int y0 = HALL_FLOOR, y1 = HALL_FLOOR + 5;
+        int z0 = BZ - HALL_HALF - 1, z1 = BZ + HALL_HALF + 1;
+        // Solid box, then hollow it out.
+        fill(w, x0, y0, z0, x1, y1, z1, cobble);
+        fill(w, x0 + 1, y0 + 1, z0 + 1, x1 - 1, y1 - 1, z1 - 1, AIR);
+        // Wider plank wall around the iron door, as seen from the bridge.
+        fill(w, x1, y0 + 1, BZ - 4, x1, y1, BZ - HALL_HALF - 2, PLANK);
+        fill(w, x1, y0 + 1, BZ + HALL_HALF + 2, x1, y1, BZ + 4, PLANK);
+        // Torches on both walls, all the same distance apart.
+        IBlockState north = Blocks.TORCH.getDefaultState().withProperty(BlockTorch.FACING, EnumFacing.SOUTH);
+        IBlockState south = Blocks.TORCH.getDefaultState().withProperty(BlockTorch.FACING, EnumFacing.NORTH);
+        for (int x = x1 - 2; x > x0; x -= HALL_LOOP) {
+            w.setBlockState(new BlockPos(x, y0 + 3, z0 + 1), north, 2);
+            w.setBlockState(new BlockPos(x, y0 + 3, z1 - 1), south, 2);
+        }
+        // The far end: spruce planks with a dark oak door.
+        IBlockState spruce = Blocks.PLANKS.getDefaultState().withProperty(BlockPlanks.VARIANT, BlockPlanks.EnumType.SPRUCE);
+        fill(w, x0, y0 + 1, z0 + 1, x0, y1 - 1, z1 - 1, spruce);
+        door(w, HALL_DOOR, EnumFacing.EAST, Blocks.DARK_OAK_DOOR);
+    }
+
+    /** Whether a spot is inside the cobblestone hallway (between the iron door and the far door). */
+    public static boolean inHallway(double x, double y, double z) {
+        return x < PAST_IRON_X && x > HALL_DOOR_X && y > HALL_FLOOR - 1 && y < HALL_FLOOR + 6
+                && Math.abs(z - (BRIDGE_Z + 0.5)) < HALL_HALF + 1.5;
+    }
+
+    /** Puts the lever back up and shuts the iron door, for a fresh run through the maze. */
+    public static void resetLever(World w) {
+        BlockPos pos = leverPos(w.getSeed());
+        IBlockState s = w.getBlockState(pos);
+        if (s.getBlock() instanceof BlockLever && s.getValue(BlockLever.POWERED)) {
+            w.setBlockState(pos, s.withProperty(BlockLever.POWERED, false), 3);
+        }
+        IBlockState d = w.getBlockState(IRON_DOOR);
+        if (d.getBlock() instanceof BlockDoor && BlockDoor.isOpen(w, IRON_DOOR)) {
+            ((BlockDoor) d.getBlock()).toggleDoor(w, IRON_DOOR, false);
+        }
     }
 
     public static void openIronDoor(World w) {
         IBlockState s = w.getBlockState(IRON_DOOR);
         if (s.getBlock() instanceof BlockDoor) {
             ((BlockDoor) s.getBlock()).toggleDoor(w, IRON_DOOR, true);
-        }
-    }
-
-    /** The 300-block hallway for red light, green light. */
-    public static void buildHallway(World w) {
-        int x0 = HALL_X0 - 1, x1 = HALL_X1 + 1, hw = HALL_HALF_WIDTH + 1;
-        fill(w, x0, FLOOR, -hw, x1, FLOOR, hw, PLANK);
-        fill(w, x0, HALL_CEIL, -hw, x1, HALL_CEIL, hw, PLANK);
-        fill(w, x0, FLOOR + 1, -hw, x1, HALL_CEIL - 1, -hw, PLANK);
-        fill(w, x0, FLOOR + 1, hw, x1, HALL_CEIL - 1, hw, PLANK);
-        fill(w, x0, FLOOR + 1, -hw, x0, HALL_CEIL - 1, hw, PLANK);
-        fill(w, x1, FLOOR + 1, -hw, x1, HALL_CEIL - 1, hw, PLANK);
-        for (int x = HALL_X0; x <= HALL_X1; x += 8) {
-            w.setBlockState(new BlockPos(x, HALL_CEIL, 0), Blocks.GLOWSTONE.getDefaultState(), 2);
-            w.setBlockState(new BlockPos(x + 4, HALL_CEIL, -5), Blocks.GLOWSTONE.getDefaultState(), 2);
-            w.setBlockState(new BlockPos(x + 4, HALL_CEIL, 5), Blocks.GLOWSTONE.getDefaultState(), 2);
         }
     }
 
